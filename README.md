@@ -93,7 +93,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | ID | Task | Dependencies | Priority | Estimated effort | Status |
 |----|------|--------------|----------|------------------|--------|
 | T01 | Bootstrap and Windows probe | None | P0 | 1–2 h | DONE |
-| T02 | Competition rules and safe views | T01 | P0 | 2–3 h | NOT STARTED |
+| T02 | Competition rules and safe views | T01 | P0 | 2–3 h | IN PROGRESS |
 | T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | NOT STARTED |
 | T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | NOT STARTED |
 | T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | NOT STARTED |
