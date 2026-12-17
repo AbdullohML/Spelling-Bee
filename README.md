@@ -93,7 +93,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | ID | Task | Dependencies | Priority | Estimated effort | Status |
 |----|------|--------------|----------|------------------|--------|
 | T01 | Bootstrap and Windows probe | None | P0 | 1–2 h | DONE |
-| T02 | Competition rules and safe views | T01 | P0 | 2–3 h | IN PROGRESS |
+| T02 | Competition rules and safe views | T01 | P0 | 2–3 h | DONE |
 | T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | NOT STARTED |
 | T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | NOT STARTED |
 | T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | NOT STARTED |
@@ -118,6 +118,8 @@ Budget **15–26 focused hours**. Aim for a working competition within two focus
 - **Build** `models.py`, `rules.py`, `views.py` and pure hint checks in `words.py`. Implement [the state model](docs/DESIGN.md#competition-model), injected shuffle, capacity, replacement, shortage, one undo and separate immutable projections.
 - **Test** `tests/test_rules.py` and `test_views.py` against every [scenario](docs/DESIGN.md#test-vectors), input immutability and randomized runs with fixed seeds. Assert pool accounting and illegal action rejection after every step.
 - **Accept** when all terminal outcomes and cross-round undo work without Qt or disk and no student payload contains private fields or unsafe hints.
+
+**Verification, 2026-12-17** — Ubuntu full suite passed with 35 tests in the pinned 3.13 venv using the documented Qt host workaround. Tests cover setup, capacity, terminal outcomes, cross-round undo, consumed words, shortage refill, replacement reserve, all hint combinations, unsafe projections and seeded random games. [Windows run 50071398121](https://github.com/AbdullohML/Spelling-Bee/actions/runs/50071398121) passed on `a475795`. The controller in T06 will validate hints against the current Word before it dispatches SetHint.
 
 ### T03 · SQLite, word validation and CSV
 
