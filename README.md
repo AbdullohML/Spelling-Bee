@@ -92,7 +92,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 
 | ID | Task | Dependencies | Priority | Estimated effort | Status |
 |----|------|--------------|----------|------------------|--------|
-| T01 | Bootstrap and Windows probe | None | P0 | 1–2 h | IN PROGRESS |
+| T01 | Bootstrap and Windows probe | None | P0 | 1–2 h | DONE |
 | T02 | Competition rules and safe views | T01 | P0 | 2–3 h | NOT STARTED |
 | T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | NOT STARTED |
 | T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | NOT STARTED |
@@ -110,6 +110,8 @@ Budget **15–26 focused hours**. Aim for a working competition within two focus
 - **Build** the proposed package shell, `app.py`, `pyproject.toml`, `requirements/`, `.gitignore`, `tests/test_startup.py` and `windows.yml`. Define stable app identity, injectable data root, resource lookup and a minimal window that opens and closes. Establish the interface names in [Design](docs/DESIGN.md#module-contracts). Avoid empty service stubs.
 - **Test** clean installs and `pip check`, import Widgets, Multimedia and TextToSpeech, and open/close via qtbot. Run pytest on Windows pushes, pull requests and manual dispatch. Log versions and available speech engines without requiring hardware.
 - **Accept** when Ubuntu and Windows smoke tests pass with pinned environments and no files written into the installation tree. Record the run.
+
+**Verification, 2026-12-17** — Clean Python 3.13.9 venv installed `requirements/linux.lock` with hashes. `python -m pip check` passed. Three startup tests passed on Ubuntu with `QT_QPA_PLATFORM=offscreen` and the documented host Brotli preload. Qt Widgets, Multimedia and TextToSpeech imported, and local engines were `speechd` and `mock`. [Windows smoke run 50069582058](https://github.com/AbdullohML/Spelling-Bee/actions/runs/50069582058) passed on commit `3a2a38d`, including locked installation, `pip check`, Qt imports and pytest. Data path test confirmed that startup creates no profile or package files. Actual audio output and installed Windows voices belong to T04 and T10.
 
 ### T02 · Competition rules and safe views
 
