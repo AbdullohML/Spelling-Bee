@@ -16,7 +16,14 @@ jobs:
           python-version: '3.13.14'
           architecture: x64
       - name: Install locked dependencies
-        run: python -m pip install --require-hashes -r requirements/windows.lock
+        shell: pwsh
+        run: |
+          $pipOutput = python -m pip install --require-hashes -r requirements/windows.lock 2>&1
+          $pipOutput | ForEach-Object { Write-Output $_ }
+          if ($LASTEXITCODE -ne 0) {
+            $pipOutput | Where-Object { $_ -match 'ERROR|hash|conflict|requires|No matching' } | ForEach-Object { Write-Output "::error::$_" }
+            exit 1
+          }
       - name: Check packages
         run: python -m pip check
       - name: Print runtime and speech engines
