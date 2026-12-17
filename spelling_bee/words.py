@@ -4,6 +4,24 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import dataclass
+from collections.abc import Mapping
+
+
+class WordValidationError(ValueError):
+    def __init__(self, field: str, message: str):
+        self.field = field
+        super().__init__(message)
+
+
+@dataclass(frozen=True)
+class WordDraft:
+    english: str
+    level_id: int
+    definition_en: str
+    translation_ru: str
+    example_ru: str
+    audio_key: str | None = None
 
 
 def normalize(text: str) -> str:
@@ -41,3 +59,44 @@ def safe_hint(answer: str, text: str) -> bool:
             if _letters(token.translate(confusable)) == target:
                 return False
     return True
+
+
+def validate_word(fields: Mapping[str, object], levels: Mapping[str, int] | set[int]) -> WordDraft:
+    """Validate one word for editor, seed or import. Duplicate keys belong to storage."""
+    def required(key: str) -> str:
+        value = fields.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise WordValidationError(key, f"{key} is required")
+        value = unicodedata.normalize("NFKC", value).strip()
+        if any(unicodedata.category(c) in ("Cc", "Cf", "Cs") and c not in "\n\t" for c in value):
+            raise WordValidationError(key, f"{key} contains a control character")
+        return value
+
+    english = required("english")
+    if not re.fullmatch(r"[A-Za-z]+(?:[-'][A-Za-z]+)*", english.replace("’", "'")):
+        raise WordValidationError("english", "Use one English word with optional internal hyphens or apostrophes")
+    english = english.replace("’", "'")
+    raw_level = fields.get("level_id", fields.get("difficulty"))
+    if isinstance(levels, set):
+        level_id = raw_level
+    else:
+        level_id = levels.get(str(raw_level).strip().casefold())
+    if not isinstance(level_id, int) or level_id not in (levels if isinstance(levels, set) else levels.values()):
+        raise WordValidationError("difficulty", "Choose a known difficulty level")
+    definition = required("definition_en")
+    if not re.search(r"[A-Za-z]", definition):
+        raise WordValidationError("definition_en", "Definition needs English text")
+    translation = required("translation_ru")
+    example = required("example_ru")
+    for key, value in (("translation_ru", translation), ("example_ru", example)):
+        if not re.search(r"[А-Яа-яЁё]", value):
+            raise WordValidationError(key, f"{key} needs Russian text")
+    for key, value in (("definition_en", definition), ("translation_ru", translation), ("example_ru", example)):
+        if not safe_hint(english, value):
+            raise WordValidationError(key, f"{key} reveals the answer or is empty")
+    if not safe_hint(english, " ".join((definition, translation, example))):
+        raise WordValidationError("definition_en", "Combined hints reveal the answer")
+    audio_key = fields.get("audio_key")
+    if audio_key is not None and (not isinstance(audio_key, str) or not re.fullmatch(r"[A-Za-z0-9_-]+\.wav", audio_key)):
+        raise WordValidationError("audio_key", "Audio key must be a local WAV filename")
+    return WordDraft(english, level_id, definition, translation, example, audio_key)
