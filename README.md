@@ -82,6 +82,8 @@ python -m spelling_bee
 
 For headless tests use `QT_QPA_PLATFORM=offscreen python -m pytest -q`. Use temporary data roots in every test. If the desktop backend cannot load, inspect `QT_DEBUG_PLUGINS=1` output for missing system libraries or foreign Qt paths. Linux verifies development behavior only.
 
+On this Ubuntu host, the Conda interpreter's Brotli library conflicts with the system one when importing Qt speech. For the isolated 3.13 environment, prepend `LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1` to local test or launch commands. This is a development-host workaround. Windows builds do not use it.
+
 ## Implementation queue
 
 Assign a single ready row per session. Effort means focused engineering hours, excluding downloads, CI queues and arranging reviewers or hardware. All rows are required. P0 identifies early integration risks and core functionality. P1 completes distribution and verification.
@@ -90,7 +92,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 
 | ID | Task | Dependencies | Priority | Estimated effort | Status |
 |----|------|--------------|----------|------------------|--------|
-| T01 | Bootstrap and Windows probe | None | P0 | 1–2 h | NOT STARTED |
+| T01 | Bootstrap and Windows probe | None | P0 | 1–2 h | IN PROGRESS |
 | T02 | Competition rules and safe views | T01 | P0 | 2–3 h | NOT STARTED |
 | T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | NOT STARTED |
 | T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | NOT STARTED |
