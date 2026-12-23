@@ -44,15 +44,37 @@ jobs:
           $ErrorActionPreference = 'Stop'
           try {
             $asset = Get-Content packaging/native-assets.json | ConvertFrom-Json
-            Invoke-WebRequest $asset.espeak_ng.url -OutFile espeak-ng.msi
+            Write-Host "Downloading eSpeak NG $($asset.espeak_ng.version) MSI..."
+            Invoke-WebRequest $asset.espeak_ng.url -OutFile espeak-ng.msi -TimeoutSec 90
+            Write-Host "Download complete: $((Get-Item espeak-ng.msi).Length) bytes."
+
+            Write-Host 'Verifying eSpeak NG MSI SHA-256...'
             $actual = (Get-FileHash espeak-ng.msi -Algorithm SHA256).Hash
             if ($actual -ne $asset.espeak_ng.sha256) { throw "Checksum mismatch: $actual" }
+            Write-Host 'eSpeak NG MSI checksum verified.'
+
+            Write-Host "Downloading MSI extractor $($asset.msi_extractor.version)..."
+            Invoke-WebRequest $asset.msi_extractor.url -OutFile lessmsi.zip -TimeoutSec 90
+            Write-Host "Extractor download complete: $((Get-Item lessmsi.zip).Length) bytes."
+            Write-Host 'Verifying MSI extractor SHA-256...'
+            $extractorHash = (Get-FileHash lessmsi.zip -Algorithm SHA256).Hash
+            if ($extractorHash -ne $asset.msi_extractor.sha256) { throw "Extractor checksum mismatch: $extractorHash" }
+            Write-Host 'MSI extractor checksum verified.'
+
+            Expand-Archive lessmsi.zip build/lessmsi -Force
+            $lessmsi = Join-Path $PWD 'build/lessmsi/lessmsi.exe'
+            if (-not (Test-Path $lessmsi)) { throw 'lessmsi.exe missing after extractor archive expansion' }
+
             New-Item -ItemType Directory -Force build/espeak | Out-Null
-            $extract = Start-Process msiexec.exe -ArgumentList @('/a', (Resolve-Path espeak-ng.msi), '/qn', '/norestart', "/l*v$PWD/build/espeak-msi.log", "TARGETDIR=$PWD/build/espeak") -Wait -PassThru -NoNewWindow
-            if ($extract.ExitCode -ne 0) {
-              Get-Content build/espeak-msi.log -Tail 35 | ForEach-Object { Write-Output "::error::$_" }
-              throw "MSI extraction returned $($extract.ExitCode)"
+            Write-Host 'Starting lessmsi extraction of eSpeak NG MSI (timeout: 120 seconds)...'
+            $extract = Start-Process $lessmsi -ArgumentList @('x', (Resolve-Path espeak-ng.msi), (Join-Path $PWD 'build/espeak')) -PassThru -NoNewWindow
+            if (-not $extract.WaitForExit(120000)) {
+              $extract.Kill($true)
+              throw 'lessmsi extraction timed out after 120 seconds'
             }
+            if ($extract.ExitCode -ne 0) { throw "lessmsi extraction returned $($extract.ExitCode)" }
+            Write-Host 'lessmsi extraction completed successfully.'
+
             $exe = Get-ChildItem build/espeak -Filter espeak-ng.exe -Recurse | Select-Object -First 1
             if (-not $exe) { throw 'No espeak-ng.exe found after MSI extraction' }
             $script:espeakDirectory = $exe.Directory.FullName

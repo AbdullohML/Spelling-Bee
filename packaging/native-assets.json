@@ -6,5 +6,10 @@
     "license": "GPL-3.0-or-later",
     "license_source": "https://github.com/espeak-ng/espeak-ng/blob/1.52.0/COPYING",
     "source_archive": "https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz"
+  },
+  "msi_extractor": {
+    "version": "2.12.14",
+    "url": "https://github.com/activescott/lessmsi/releases/download/v2.12.14/lessmsi-v2.12.14.zip",
+    "sha256": "450e99a0b081f12385a4543fbb3a59a2410822fee88979a7f59ced2cf52f823e"
   }
 }
