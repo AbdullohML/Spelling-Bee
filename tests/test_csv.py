@@ -46,7 +46,7 @@ def test_bad_csv_reports_row_errors_without_import(tmp_path):
     source = tmp_path / "bad.csv"
     source.write_text(','.join(HEADER) + '\napple,Easy,Fruit,плод,Она ела плод.\nAPPLE,Easy,Fruit,плод,Она ела плод.\n', encoding="utf-8")
     report = read_csv(source, {"easy": 1})
-    assert not report.valid and report.errors[0].line == 3
+    assert not report.valid and report.errors[0].line == 3 and not report.drafts
     with Store(tmp_path / "profile") as store:
         store.initialize()
         if report.valid:

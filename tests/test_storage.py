@@ -27,6 +27,7 @@ def test_first_run_seed_crud_and_reopen(tmp_path):
         assert [x.name for x in store.list_levels()] == ["Easy", "Medium", "Hard"]
         assert len(store.list_words()) == 2
         assert [x.english for x in store.list_words("APP")] == ["apple"]
+        assert {x.english for x in store.list_words("ПЛОД")} == {"apple", "pear"}
         assert [x.english for x in store.list_words(level_id=2)] == ["pear"]
         first = store.get_word(1)
         assert first is not None
@@ -83,12 +84,26 @@ def test_settings_and_corrupt_setting_fallback(tmp_path):
         store.save_settings({"voice": "English", "rate": -0.25, "fullscreen": True})
         with pytest.raises(StorageError):
             store.save_settings({"rate": 4})
+        with pytest.raises(StorageError):
+            store.save_settings({"voice": " "})
         with store.connection:
             store.connection.execute("UPDATE settings SET value_json='not-json' WHERE key='voice'")
     with Store(tmp_path) as store:
         store.initialize()
         assert store.load_settings() == {"voice": "Auto", "rate": -0.25,
                                          "preferred_display": None, "fullscreen": True}
+
+
+def test_edit_keeps_override_when_omitted_and_drops_on_spelling_change(tmp_path):
+    with Store(tmp_path) as store:
+        store.initialize()
+        word = store.save_word(WordDraft("apple", 1, "A round fruit", "плод", "Она взяла плод.", "apple.wav"))
+        updated = store.save_word({"english": "Apple", "level_id": 1, "definition_en": "A round fruit",
+                                   "translation_ru": "плод", "example_ru": "Она взяла плод."}, word.id)
+        assert updated.audio_key == "apple.wav"
+        renamed = store.save_word({"english": "pear", "level_id": 1, "definition_en": "A green fruit",
+                                   "translation_ru": "груша", "example_ru": "Она ела грушу."}, word.id)
+        assert renamed.audio_key is None
 
 
 def test_session_round_trip_revision_and_undo(tmp_path):

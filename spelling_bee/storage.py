@@ -147,6 +147,7 @@ class Store:
         existed = self.path.exists()
         db = sqlite3.connect(self.path, timeout=3)
         db.row_factory = sqlite3.Row
+        db.create_function("normalize_text", 1, normalize, deterministic=True)
         db.execute("PRAGMA foreign_keys = ON")
         db.execute("PRAGMA busy_timeout = 3000")
         db.execute("PRAGMA synchronous = FULL")
@@ -206,8 +207,8 @@ class Store:
         sql = "SELECT * FROM words WHERE 1=1"
         args: list[object] = []
         if query.strip():
-            sql += " AND (instr(normalized, ?) > 0 OR instr(lower(definition_en), ?) > 0 OR instr(translation_ru, ?) > 0)"
-            args.extend((normalize(query), query.strip().lower(), query.strip()))
+            sql += " AND (instr(normalized, ?) > 0 OR instr(normalize_text(definition_en), ?) > 0 OR instr(normalize_text(translation_ru), ?) > 0 OR instr(normalize_text(example_ru), ?) > 0)"
+            args.extend((normalize(query),) * 4)
         if level_id is not None:
             sql += " AND level_id = ?"
             args.append(level_id)
@@ -235,6 +236,7 @@ class Store:
     def save_word(self, fields: Mapping[str, object] | WordDraft, word_id: int | None = None) -> Word:
         db = self._db()
         checked = validate_word(asdict(fields) if isinstance(fields, WordDraft) else fields, {level.id for level in self.list_levels()})
+        audio_supplied = isinstance(fields, WordDraft) or "audio_key" in fields
         try:
             with db:
                 self._assert_catalog_unlocked()
@@ -244,7 +246,8 @@ class Store:
                     previous = self.get_word(word_id)
                     if previous is None:
                         raise StorageError("Word no longer exists")
-                    audio_key = checked.audio_key if normalize(previous.english) == normalize(checked.english) else None
+                    same_spelling = normalize(previous.english) == normalize(checked.english)
+                    audio_key = checked.audio_key if same_spelling and audio_supplied else previous.audio_key if same_spelling else None
                     db.execute("""UPDATE words SET english=?,normalized=?,level_id=?,definition_en=?,translation_ru=?,example_ru=?,audio_key=? WHERE id=?""",
                                (checked.english, normalize(checked.english), checked.level_id, checked.definition_en,
                                 checked.translation_ru, checked.example_ru, audio_key, word_id))
@@ -298,9 +301,9 @@ class Store:
         if any(k not in allowed for k in changes):
             raise StorageError("Unknown setting")
         candidate = self.load_settings() | dict(changes)
-        if (not isinstance(candidate["voice"], str) or
+        if (not isinstance(candidate["voice"], str) or not candidate["voice"].strip() or
             not isinstance(candidate["rate"], (int, float)) or isinstance(candidate["rate"], bool) or not -1 <= candidate["rate"] <= 1 or
-            candidate["preferred_display"] is not None and not isinstance(candidate["preferred_display"], str) or
+            candidate["preferred_display"] is not None and (not isinstance(candidate["preferred_display"], str) or not candidate["preferred_display"].strip()) or
             not isinstance(candidate["fullscreen"], bool)):
             raise StorageError("Invalid setting value")
         with self._db():

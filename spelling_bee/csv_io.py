@@ -64,7 +64,7 @@ def read_csv(path: Path, levels: Mapping[str, int], existing_keys: set[str] | fr
         return ImportReport((), (RowError(1, "encoding", "Read as UTF-8 CSV and try again"),))
     except csv.Error as exc:
         errors.append(RowError(reader.line_num, "row", f"Malformed CSV: {exc}"))
-    return ImportReport(tuple(drafts), tuple(errors))
+    return ImportReport(tuple(drafts) if not errors else (), tuple(errors))
 
 
 def write_csv(path: Path, words: Sequence[Word], levels: Mapping[int, str], *, overwrite: bool = False) -> None:
