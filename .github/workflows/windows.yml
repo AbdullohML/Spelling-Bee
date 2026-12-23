@@ -67,16 +67,24 @@ jobs:
 
             New-Item -ItemType Directory -Force build/espeak | Out-Null
             Write-Host 'Starting lessmsi extraction of eSpeak NG MSI (timeout: 120 seconds)...'
-            $extract = Start-Process $lessmsi -ArgumentList @('x', (Resolve-Path espeak-ng.msi), (Join-Path $PWD 'build/espeak')) -PassThru -NoNewWindow
+            $extract = Start-Process $lessmsi -ArgumentList @('x', (Resolve-Path espeak-ng.msi), (Join-Path $PWD 'build/espeak')) -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $PWD 'build/lessmsi.stdout.log') -RedirectStandardError (Join-Path $PWD 'build/lessmsi.stderr.log')
             if (-not $extract.WaitForExit(120000)) {
               $extract.Kill($true)
               throw 'lessmsi extraction timed out after 120 seconds'
             }
-            if ($extract.ExitCode -ne 0) { throw "lessmsi extraction returned $($extract.ExitCode)" }
+            if ($extract.ExitCode -ne 0) {
+              Get-Content build/lessmsi.stdout.log, build/lessmsi.stderr.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::$_" }
+              throw "lessmsi extraction returned $($extract.ExitCode)"
+            }
             Write-Host 'lessmsi extraction completed successfully.'
 
             $exe = Get-ChildItem build/espeak -Filter espeak-ng.exe -Recurse | Select-Object -First 1
-            if (-not $exe) { throw 'No espeak-ng.exe found after MSI extraction' }
+            if (-not $exe) {
+              Write-Host 'Files written by lessmsi:'
+              Get-ChildItem build/espeak -File -Recurse | Select-Object -ExpandProperty FullName | ForEach-Object { Write-Host $_ }
+              Get-Content build/lessmsi.stdout.log, build/lessmsi.stderr.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::$_" }
+              throw 'No espeak-ng.exe found after MSI extraction'
+            }
             $script:espeakDirectory = $exe.Directory.FullName
             "ESPEAK_DIRECTORY=$script:espeakDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append
           } catch {
