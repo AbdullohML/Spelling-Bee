@@ -97,7 +97,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | DONE |
 | T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | DONE |
 | T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | DONE |
-| T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | IN PROGRESS |
+| T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | DONE |
 | T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | NOT STARTED |
 | T08 | Live windows and results | T07 | P0 | 2–3 h | NOT STARTED |
 | T09 | Windows bundle and installer | T08 | P1 | 1–2 h | NOT STARTED |
@@ -152,6 +152,8 @@ T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The
 - **Build** `controller.py` and session wiring in `app.py`. Own one state, enforce action revisions, save before publish, stop audio on turn changes and support resume, discard, end, cancel, results acknowledgment and shortage refill.
 - **Test** `test_controller.py` with real temporary SQLite and a fake speaker. Inject write failures, repeated signals, stale revisions, process recreation, a second launch, interrupted results and undo after resume.
 - **Accept** when both observers see the same committed revision, a failed save never advances play and reopening restores the exact turn with private hints.
+
+**Verification, 2026-12-23** — Controller tests use real temporary SQLite profiles and a fake speaker. They cover commit-before-publish, safe student projections, duplicate/stale revisions, injected write failure, external conflict reload, process recreation with hints hidden, undo after restored results, atomic shortage refill, end/cancel/finish, second launch rejection and profile locks. The pinned Python 3.13 Ubuntu suite passed with 75 tests and `pip check`. [Windows run 51324652885](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51324652885) passed on `055bb11`, including the full test suite and frozen offline audio probe. Home navigation and its recovery prompt are implemented in T07.
 
 ### T07 · Home, settings and setup
 
