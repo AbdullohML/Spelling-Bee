@@ -95,7 +95,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T01 | Bootstrap and Windows probe | None | P0 | 1–2 h | DONE |
 | T02 | Competition rules and safe views | T01 | P0 | 2–3 h | DONE |
 | T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | DONE |
-| T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | IN PROGRESS |
+| T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | DONE |
 | T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | NOT STARTED |
 | T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | NOT STARTED |
 | T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | NOT STARTED |
@@ -136,6 +136,8 @@ Budget **15–26 focused hours**. Aim for a working competition within two focus
 - **Accept** when Qt stays responsive, packaged offline synthesis works without a system eSpeak installation, and license/source inputs are accounted for. Track audible quality separately in T10.
 
 T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The frozen `AudioProbe.exe` forces the bundled fallback, speaks an arbitrary test word and checks the generated WAV. CI verifies the MSI checksum before extracting it with the checksum-pinned `lessmsi` tool, then retains the matching upstream source archive and notice with the probe artifact.
+
+**Verification, 2026-12-23** — Ubuntu full suite passed with 59 tests using the pinned Python 3.13 venv, `QT_QPA_PLATFORM=offscreen` and the documented Brotli preload. [Windows run 51316705594](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51316705594) passed on `3081ed5`: locked dependency install, `pip check`, full pytest suite, both pinned checksums, MSI extraction, one-file freeze and standalone fallback synthesis of an arbitrary word into nonempty PCM with native speech disabled. Audio playback quality on classroom hardware remains part of T10.
 
 ### T05 · Starter pack and administration
 
