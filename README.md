@@ -96,7 +96,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T02 | Competition rules and safe views | T01 | P0 | 2–3 h | DONE |
 | T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | DONE |
 | T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | DONE |
-| T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | IN PROGRESS |
+| T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | DONE |
 | T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | NOT STARTED |
 | T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | NOT STARTED |
 | T08 | Live windows and results | T07 | P0 | 2–3 h | NOT STARTED |
@@ -144,6 +144,8 @@ T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The
 - **Build** `resources/words.csv` and `ui/admin.py`. Wire first-run seeding, search, level filter, CRUD, confirmed deletion, CSV preview/errors/export, WAV attachment and playback. Reuse the editor for shortage recovery.
 - **Test** `test_seed.py` and `test_admin.py`. Count valid unique entries by level, scan every hint, verify no reseeding, edit/delete confirmation, search, preview and CSV errors. Review all rows for child-appropriate difficulty, accurate meaning and natural Russian.
 - **Accept** when a fresh profile has ≥30 reviewed words per level, a teacher can manage them through the UI and a round trip into an empty catalog preserves text. Record editorial review.
+
+**Verification, 2026-12-23** — The reviewed starter catalog contains 32 Easy, 30 Medium and 30 Hard entries; every row passes shared validation and hint-safety checks. Tests cover one-time seeding, search/filter, add/edit/delete confirmation, WAV attach/remove/preview routing, CSV errors and round-tripping into an empty profile. The pinned Python 3.13 Ubuntu suite passed with 66 tests and `pip check`; the built wheel contains `spelling_bee/resources/words.csv`. [Windows run 51321833418](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51321833418) passed on `e4713c4`, including the full suite and frozen offline audio probe.
 
 ### T06 · Session controller and recovery
 
