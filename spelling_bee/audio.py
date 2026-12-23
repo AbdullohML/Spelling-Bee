@@ -1,0 +1,226 @@
+"""Nonblocking local pronunciation using Qt voices, WAV overrides, and eSpeak NG."""
+
+from __future__ import annotations
+
+import shutil
+import wave
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QProcess, QTimer, QUrl, Signal
+from PySide6.QtMultimedia import QSoundEffect
+from PySide6.QtTextToSpeech import QTextToSpeech, QVoice
+
+
+def valid_pcm_wave(path: Path) -> bool:
+    try:
+        with wave.open(str(path), "rb") as source:
+            return source.getnchannels() in (1, 2) and source.getsampwidth() in (1, 2, 3, 4) and source.getframerate() >= 8000 and source.getnframes() > 0 and source.getcomptype() == "NONE"
+    except (OSError, EOFError, wave.Error):
+        return False
+
+
+class Speaker(QObject):
+    """Speak or replay one word without blocking Qt's event loop."""
+
+    busyChanged = Signal(bool)
+    finished = Signal()
+    error = Signal(str)
+
+    def __init__(self, *, data_root: Path, engine: QTextToSpeech | None = None,
+                 espeak: Path | None = None, parent: QObject | None = None,
+                 timeout_ms: int = 15000, use_native: bool = True,
+                 effect_factory=QSoundEffect):
+        super().__init__(parent)
+        self.data_root = Path(data_root)
+        self.data_root.mkdir(parents=True, exist_ok=True)
+        self.engine = engine if engine is not None else self._english_engine() if use_native else None
+        self.espeak = Path(espeak) if espeak else self._find_espeak()
+        self.effect: QSoundEffect | None = None
+        self._effect_factory = effect_factory
+        self.process = QProcess(self)
+        self.process.started.connect(self._write_process_input)
+        self.process.finished.connect(self._process_finished)
+        self.process.errorOccurred.connect(self._process_error)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(timeout_ms)
+        self.timer.timeout.connect(self._timed_out)
+        self._using_native = False
+        if self.engine is not None:
+            self.engine.errorOccurred.connect(self._native_error)
+            self.engine.stateChanged.connect(self._native_state)
+        self._generation = 0
+        self._busy = False
+        self._temp_wav: Path | None = None
+        self._pending_text = ""
+        self._current_text = ""
+        self._current_rate = 0.0
+
+    @staticmethod
+    def _english_engine() -> QTextToSpeech | None:
+        for name in QTextToSpeech.availableEngines():
+            if name == "mock":
+                continue
+            try:
+                engine = QTextToSpeech(name)
+                voices = [voice for voice in engine.availableVoices() if voice.locale().name().lower().startswith("en")]
+                if voices:
+                    preferred = next((v for v in voices if v.locale().name().lower().startswith("en_us")), voices[0])
+                    engine.setVoice(preferred)
+                    return engine
+                engine.deleteLater()
+            except RuntimeError:
+                continue
+        return None
+
+    @staticmethod
+    def _find_espeak() -> Path | None:
+        bundled = Path(__file__).resolve().parent / "resources" / "native" / "espeak-ng" / ("espeak-ng.exe" if __import__("os").name == "nt" else "espeak-ng")
+        located = shutil.which("espeak-ng")
+        if bundled.is_file():
+            return bundled
+        return Path(located) if located else None
+
+    @property
+    def is_busy(self) -> bool:
+        return self._busy
+
+    def voices(self) -> tuple[QVoice, ...]:
+        return tuple(self.engine.availableVoices()) if self.engine is not None else ()
+
+    def _set_busy(self, value: bool) -> None:
+        if self._busy != value:
+            self._busy = value
+            self.busyChanged.emit(value)
+
+    def _play_effect(self, path: Path) -> None:
+        if self.effect is None:
+            self.effect = self._effect_factory(self)
+            self.effect.statusChanged.connect(self._effect_status)
+            self.effect.playingChanged.connect(self._effect_playing)
+        self.effect.setSource(QUrl.fromLocalFile(str(path.resolve())))
+        self.effect.play()
+
+    def play(self, text: str, wav_path: Path | None = None, rate: float = 0.0) -> None:
+        if not text.strip() and wav_path is None:
+            self.error.emit("There is no word to pronounce")
+            return
+        self.stop()
+        self._generation += 1
+        self._set_busy(True)
+        if wav_path is not None:
+            path = Path(wav_path)
+            if not valid_pcm_wave(path):
+                self.error.emit("The pronunciation recording is not a valid PCM WAV file")
+                self._try_native_or_fallback(text, rate)
+                return
+            self._play_effect(path)
+            return
+        self._try_native_or_fallback(text, rate)
+
+    def _try_native_or_fallback(self, text: str, rate: float) -> None:
+        self._current_text, self._current_rate = text, rate
+        if self.engine is not None:
+            self._using_native = True
+            self.engine.setRate(max(-0.35, min(0.25, float(rate))))
+            self.engine.setVolume(1.0)
+            self.engine.say(text)
+            self.timer.start()
+            return
+        self._synthesize(text, rate)
+
+    def _native_error(self, *_args: object) -> None:
+        if not self._busy:
+            return
+        self._using_native = False
+        self.engine.stop()
+        if self.espeak is not None and self.espeak.is_file():
+            self._synthesize(self._current_text, self._current_rate)
+        else:
+            self._fail("The installed voice failed and no offline fallback is available")
+
+    def _native_state(self, state: QTextToSpeech.State) -> None:
+        if self._busy and self._using_native and state == QTextToSpeech.State.Ready:
+            self.timer.stop()
+            self._set_busy(False)
+            self.finished.emit()
+
+    def _synthesize(self, text: str, rate: float) -> None:
+        self._using_native = False
+        if self.espeak is None or not self.espeak.is_file():
+            self._fail("No offline English voice or eSpeak NG fallback is available")
+            return
+        output = self.data_root / f"speech-{self._generation}.wav"
+        self._temp_wav = output
+        speed = round(175 + max(-0.35, min(0.25, rate)) * 120)
+        args = ["--path=" + str(self.espeak.parent), "-v", "en-us", "-s", str(speed), "--stdin", "-w", str(output)]
+        self._pending_text = text
+        self.process.start(str(self.espeak), args)
+        self.timer.start()
+
+    def _write_process_input(self) -> None:
+        if not self._busy:
+            return
+        self.process.write(self._pending_text.encode("utf-8"))
+        self._pending_text = ""
+        self.process.closeWriteChannel()
+
+    def _process_finished(self, code: int, _status: QProcess.ExitStatus) -> None:
+        if not self._busy:
+            return
+        self.timer.stop()
+        if code != 0 or self._temp_wav is None or not valid_pcm_wave(self._temp_wav):
+            self._fail("Offline pronunciation could not create valid audio")
+            return
+        self._play_effect(self._temp_wav)
+
+    def _process_error(self, _error: QProcess.ProcessError) -> None:
+        if self._busy and self.process.state() == QProcess.ProcessState.NotRunning:
+            self._fail("Offline pronunciation engine failed")
+
+    def _effect_status(self) -> None:
+        if self._busy and self.effect is not None and self.effect.status() == QSoundEffect.Status.Error:
+            self._fail("Audio playback failed. Check the speakers and try again.")
+
+    def _effect_playing(self) -> None:
+        if self._busy and self.effect is not None and not self.effect.isPlaying() and self.effect.status() == QSoundEffect.Status.Ready:
+            self.timer.stop()
+            self._cleanup()
+            self._set_busy(False)
+            self.finished.emit()
+
+    def _timed_out(self) -> None:
+        if self._busy:
+            self.process.kill()
+            if self.effect is not None:
+                self.effect.stop()
+            self._fail("Pronunciation timed out")
+
+    def _fail(self, message: str) -> None:
+        self.timer.stop()
+        self._using_native = False
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.kill()
+        if self.effect is not None:
+            self.effect.stop()
+        self._cleanup()
+        self._set_busy(False)
+        self.error.emit(message)
+
+    def _cleanup(self) -> None:
+        if self._temp_wav is not None:
+            self._temp_wav.unlink(missing_ok=True)
+            self._temp_wav = None
+
+    def stop(self) -> None:
+        self._generation += 1
+        self.timer.stop()
+        self._using_native = False
+        if self.effect is not None:
+            self.effect.stop()
+        if self.engine is not None:
+            self.engine.stop()
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.kill()
+        self._cleanup()
+        self._set_busy(False)

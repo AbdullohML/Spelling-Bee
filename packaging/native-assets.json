@@ -1,0 +1,10 @@
+{
+  "espeak_ng": {
+    "version": "1.52.0",
+    "url": "https://github.com/espeak-ng/espeak-ng/releases/download/1.52.0/espeak-ng.msi",
+    "sha256": "7F673C709EA5DD579D3B5EBB98688CC575328A6AB7438D2BC405B88CEDAEAFB9",
+    "license": "GPL-3.0-or-later",
+    "license_source": "https://github.com/espeak-ng/espeak-ng/blob/1.52.0/COPYING",
+    "source_archive": "https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz"
+  }
+}
