@@ -102,7 +102,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | DONE |
 | T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | DONE |
 | T08 | Live windows and results | T07 | P0 | 2–3 h | DONE |
-| T09 | Windows bundle and installer | T08 | P1 | 1–2 h | IN PROGRESS |
+| T09 | Windows bundle and installer | T08 | P1 | 1–2 h | DONE |
 | T10 | Release verification | T09 | P1 | 2–4 h | BLOCKED |
 | T11 | Natural offline pronunciation | T04, T09 | P1 | 4–8 h | BLOCKED |
 
@@ -182,7 +182,7 @@ T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The
 
 **Verification, 2026-12-23** — Ubuntu full suite passed with 95 tests, `pip check`, workflow YAML parsing and `git diff --check`. [Windows application and installer run 51339609987](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51339609987) passed on `61713f1`: locked install, full tests, verified eSpeak NG/lessmsi/Inno inputs, one-folder freeze and offline PCM, extracted ZIP self-test, silent install, normal launch and 90-word profile seed outside the install directory, uninstall with profile retained, and required notices/source artifacts. Clean Windows 10/11 devices and classroom audio/display checks remain in T10.
 
-**Investigation in progress** — A user reports that the installed application cannot be found. Previous CI used a custom install directory and offscreen Qt, leaving the default location, shortcuts and visible Windows window unverified.
+**Installer discovery, 2026-12-23** — A user had difficulty finding the installed application and subsequently located it. The installer now creates a desktop shortcut and offers to launch the app after setup. [Windows run 51362365073](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51362365073) passed on `a71fb79`: default per-user installation, Start menu and desktop shortcut targets, a home window using the Windows Qt platform, and uninstall with the profile retained. The new installer has not yet been checked on the user's Windows computer.
 
 ### T10 · Release verification
 
@@ -214,7 +214,7 @@ Planned workflow on a clean `windows-2025` runner, also reproducible locally on 
 4. Run `ISCC.exe packaging/SpellingBee.iss`. Use stable AppId, x64, lowest privileges, per-user `{localappdata}\Programs\SpellingBee`, Start menu shortcut and standard uninstaller. Close running app before upgrade. Replace only managed program files. Never remove the data root.
 5. Test installed files, then [upload artifacts](https://docs.github.com/en/actions/tutorials/store-and-share-data) named `SpellingBee-Windows-x64.zip` (entire dist folder), `SpellingBee-Setup.exe`, SHA-256 manifest and corresponding source archive(s). Keep durable source access with any distributed release. The executable runs without installed Python and requires its adjacent packaged files.
 
-**For teachers once released** — run `SpellingBee-Setup.exe`, follow the prompts and open Spelling Bee from Start. Choose Extend in Windows display settings before connecting students, then test the display and audio. For portable use, extract `SpellingBee-Windows-x64.zip` and open `SpellingBee/SpellingBee.exe`. To update, close the app and run the newer setup under the same account. Uninstall through Windows Settings → Apps. Local data remains available to that account.
+**For teachers once released** — run `SpellingBee-Setup.exe`, follow the prompts and choose Launch Spelling Bee at the end. Open it later from the desktop shortcut or Start. Choose Extend in Windows display settings before connecting students, then test the display and audio. For portable use, extract `SpellingBee-Windows-x64.zip` and open `SpellingBee/SpellingBee.exe`. To update, close the app and run the newer setup under the same account. Uninstall through Windows Settings → Apps. Local data remains available to that account.
 
 ## Release checklist
 
