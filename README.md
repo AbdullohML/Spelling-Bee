@@ -94,7 +94,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 |----|------|--------------|----------|------------------|--------|
 | T01 | Bootstrap and Windows probe | None | P0 | 1–2 h | DONE |
 | T02 | Competition rules and safe views | T01 | P0 | 2–3 h | DONE |
-| T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | IN PROGRESS |
+| T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | DONE |
 | T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | NOT STARTED |
 | T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | NOT STARTED |
 | T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | NOT STARTED |
@@ -126,6 +126,8 @@ Budget **15–26 focused hours**. Aim for a working competition within two focus
 - **Build** `storage.py`, `csv_io.py`, remaining `words.py` validation and versioned session serialization. Follow [storage](docs/DESIGN.md#storage-and-interchange). Accept a seed source for first creation. Use fixtures until T05.
 - **Test** `test_storage.py` and `test_csv.py` with temporary files. Cover CRUD, filtering, duplicate edits, malformed and BOM CSV, quoted Cyrillic round trips, rollback, migration backups, one-time seed, settings and complete snapshot reload including undo.
 - **Accept** when reopening preserves edits even after deleting every word, failed imports leave zero changes and bad saves cannot replace good state.
+
+**Verification, 2026-12-23** — Ubuntu full suite passed with 47 tests and `pip check`. Tests cover CRUD, search including Cyrillic case folding, duplicate edits, atomic batches and refills, first-run seeding, empty-profile reopen without reseeding, schema backup and newer-schema rejection, settings, revision conflicts, complete snapshot recovery, BOM/UTF-8 quoted CSV, invalid rows and atomic export. [Windows run 51306590811](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51306590811) passed on commit `6a1e98b`. During that run a test exposed a Windows-only SQLite file lock because a test transaction context did not close its connection; the test now closes every handle explicitly. The storage implementation uses SQLite's backup API, and the backup/migration behavior is covered by tests.
 
 ### T04 · Offline audio and frozen probe
 
