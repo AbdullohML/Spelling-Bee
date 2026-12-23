@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import Sequence
 
 from PySide6.QtCore import QCoreApplication, QLockFile, QObject, QStandardPaths, Qt
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox
 
 from .storage import Store
 from .audio import Speaker
 from .controller import SessionController
 from .ui.home import HomeWindow
+from .ui.live import LiveCoordinator
 from .ui.theme import apply_theme
 
 APP_NAME = "SpellingBee"
@@ -108,5 +110,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     speaker = Speaker(data_root=root, voice=str(settings["voice"]), rate=float(settings["rate"]))
     controller = create_session_controller(store, speaker, app)
     window = HomeWindow(store, controller, speaker, root)
+    live = LiveCoordinator(window, store, speaker, root)
+    window.sessionReady.connect(live.open)
+    QGuiApplication.instance().screenRemoved.connect(live.screen_removed)
     window.show()
     return app.exec()

@@ -49,6 +49,26 @@ class SessionController(QObject):
     def status(self) -> Status | None:
         return self._session.status if self._session is not None else None
 
+    @property
+    def can_undo(self) -> bool:
+        return self._session is not None and self._session.undo is not None and self._session.status in (
+            Status.PLAYING, Status.NEEDS_WORDS, Status.RESULTS)
+
+    @property
+    def undo_target(self) -> tuple[str, int] | None:
+        if not self.can_undo or self._session is None or self._session.undo is None:
+            return None
+        turn = self._session.undo.turn
+        player_id = turn.starters[turn.cursor]
+        player = next(player for player in self._session.config.players if player.id == player_id)
+        return player.name, turn.round_index + 1
+
+    def current_views(self) -> tuple[JudgeView, StudentView] | None:
+        """Return projections for attaching a new live window to committed state."""
+        if self._session is None:
+            return None
+        return self._views(self._session)
+
     def _speaker_error(self, message: str) -> None:
         self.problem.emit(message)
 

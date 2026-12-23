@@ -32,6 +32,7 @@ class JudgeView:
     qualified: tuple[Player, ...]
     pending: tuple[Player, ...]
     eliminated: tuple[Player, ...]
+    elimination_rounds: tuple[tuple[Player, int], ...]
     revealed: frozenset[Hint]
     status: Status
     outcome: Outcome | None
@@ -55,7 +56,9 @@ def judge_view(session: Session, current_word: Word | None) -> JudgeView:
                      len(turn.starters), players.get(session.current_player_id), session.remaining_count,
                      word, tuple(players[i] for i in turn.qualified),
                      tuple(players[i] for i in turn.starters[turn.cursor:]),
-                     tuple(players[i] for i, _ in turn.eliminated), session.revealed, session.status, session.outcome)
+                     tuple(players[i] for i, _ in turn.eliminated),
+                     tuple((players[player_id], round_index + 1) for player_id, round_index in turn.eliminated),
+                     session.revealed, session.status, session.outcome)
 
 
 def student_view(session: Session, current_word: Word | None) -> StudentView:
