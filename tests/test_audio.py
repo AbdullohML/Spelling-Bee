@@ -9,7 +9,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtTextToSpeech import QTextToSpeech
 
-from spelling_bee.audio import Speaker, valid_pcm_wave
+from spelling_bee.audio import Speaker, resolve_override, store_override, valid_pcm_wave
 from spelling_bee.audio_probe import main as probe_main
 
 
@@ -80,6 +80,19 @@ def test_pcm_wave_validation(tmp_path):
     assert valid_pcm_wave(good)
     assert not valid_pcm_wave(bad)
     assert not valid_pcm_wave(empty)
+
+
+def test_override_is_copied_to_profile_with_safe_key(tmp_path):
+    source = tmp_path / "teacher recording.wav"
+    make_wave(source)
+    profile = tmp_path / "profile"
+    key = store_override(source, profile)
+    assert key.startswith("audio/") and Path(key).name.endswith(".wav")
+    assert resolve_override(profile, key).read_bytes() == source.read_bytes()
+    assert source.exists()
+    for invalid in ("../escape.wav", "audio/../escape.wav", "audio\\..\\escape.wav"):
+        with pytest.raises(ValueError):
+            resolve_override(profile, invalid)
 
 
 def test_no_engine_or_fallback_reports_error(qtbot, tmp_path):

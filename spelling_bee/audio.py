@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import wave
 from pathlib import Path
+from uuid import uuid4
 
 from PySide6.QtCore import QObject, QProcess, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import QSoundEffect
@@ -14,9 +15,33 @@ from PySide6.QtTextToSpeech import QTextToSpeech, QVoice
 def valid_pcm_wave(path: Path) -> bool:
     try:
         with wave.open(str(path), "rb") as source:
-            return source.getnchannels() in (1, 2) and source.getsampwidth() in (1, 2, 3, 4) and source.getframerate() >= 8000 and source.getnframes() > 0 and source.getcomptype() == "NONE"
+            return source.getnchannels() in (1, 2) and source.getsampwidth() in (1, 2, 3, 4) and source.getframerate() >= 8000 and 0 < source.getnframes() <= source.getframerate() * 30 and source.getcomptype() == "NONE" and path.stat().st_size <= 10_000_000
     except (OSError, EOFError, wave.Error):
         return False
+
+
+def store_override(source: Path, data_root: Path) -> str:
+    """Copy a short PCM WAV into profile storage and return its safe relative key."""
+    source = Path(source)
+    if not valid_pcm_wave(source):
+        raise ValueError("Choose a PCM WAV recording no longer than 30 seconds")
+    folder = Path(data_root) / "audio"
+    folder.mkdir(parents=True, exist_ok=True)
+    key = f"audio/{uuid4().hex}.wav"
+    destination = Path(data_root) / key
+    shutil.copyfile(source, destination)
+    return key
+
+
+def resolve_override(data_root: Path, key: str | None) -> Path | None:
+    if not key:
+        return None
+    if not key.startswith("audio/") or Path(key).is_absolute() or ".." in Path(key).parts or Path(key).name != key.split("/", 1)[1]:
+        raise ValueError("Invalid audio override key")
+    path = Path(data_root) / key
+    if not valid_pcm_wave(path):
+        raise ValueError("Audio override is missing or invalid")
+    return path
 
 
 class Speaker(QObject):

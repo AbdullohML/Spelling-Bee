@@ -97,6 +97,6 @@ def validate_word(fields: Mapping[str, object], levels: Mapping[str, int] | set[
     if not safe_hint(english, " ".join((definition, translation, example))):
         raise WordValidationError("definition_en", "Combined hints reveal the answer")
     audio_key = fields.get("audio_key")
-    if audio_key is not None and (not isinstance(audio_key, str) or not re.fullmatch(r"[A-Za-z0-9_-]+\.wav", audio_key)):
+    if audio_key is not None and (not isinstance(audio_key, str) or not re.fullmatch(r"audio/[0-9a-f]{32}\.wav", audio_key)):
         raise WordValidationError("audio_key", "Audio key must be a local WAV filename")
     return WordDraft(english, level_id, definition, translation, example, audio_key)

@@ -106,10 +106,11 @@ def test_settings_and_corrupt_setting_fallback(tmp_path):
 def test_edit_keeps_override_when_omitted_and_drops_on_spelling_change(tmp_path):
     with Store(tmp_path) as store:
         store.initialize()
-        word = store.save_word(WordDraft("apple", 1, "A round fruit", "плод", "Она взяла плод.", "apple.wav"))
+        audio_key = "audio/0123456789abcdef0123456789abcdef.wav"
+        word = store.save_word(WordDraft("apple", 1, "A round fruit", "плод", "Она взяла плод.", audio_key))
         updated = store.save_word({"english": "Apple", "level_id": 1, "definition_en": "A round fruit",
                                    "translation_ru": "плод", "example_ru": "Она взяла плод."}, word.id)
-        assert updated.audio_key == "apple.wav"
+        assert updated.audio_key == audio_key
         renamed = store.save_word({"english": "pear", "level_id": 1, "definition_en": "A green fruit",
                                    "translation_ru": "груша", "example_ru": "Она ела грушу."}, word.id)
         assert renamed.audio_key is None
