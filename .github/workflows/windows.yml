@@ -1,17 +1,21 @@
-name: Windows smoke tests
+name: Windows application and installer
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 jobs:
-  smoke:
+  windows:
     runs-on: windows-2025
     env:
       QT_QPA_PLATFORM: offscreen
+      SPELLING_BEE_DIST_DIR: ${{ github.workspace }}\dist
+      SPELLING_BEE_SELF_TEST_LOG: ${{ github.workspace }}\build\frozen-self-test.log
+      PYTHONUTF8: 1
+      PYTHONIOENCODING: utf-8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.13.14'
           architecture: x64
@@ -29,7 +33,7 @@ jobs:
       - name: Print runtime and speech engines
         run: |
           python -c "import sys, PySide6, pytest; from PySide6 import QtWidgets, QtMultimedia; from PySide6.QtTextToSpeech import QTextToSpeech; print(sys.version); print(PySide6.__version__, pytest.__version__); print(QTextToSpeech.availableEngines())"
-      - name: Run tests
+      - name: Run tests before freezing
         shell: pwsh
         run: |
           $testOutput = python -m pytest -q 2>&1
@@ -38,76 +42,213 @@ jobs:
             $testOutput | Where-Object { $_ -match '^(FAILED|ERROR|E\s|_{3,}|=+|short test summary)' } | ForEach-Object { Write-Output "::error::$_" }
             exit 1
           }
-      - name: Fetch and verify eSpeak NG
+      - name: Fetch and verify native build assets
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           try {
             $asset = Get-Content packaging/native-assets.json | ConvertFrom-Json
+            New-Item -ItemType Directory -Force build/espeak, build/espeak-source | Out-Null
+
             Write-Host "Downloading eSpeak NG $($asset.espeak_ng.version) MSI..."
-            Invoke-WebRequest $asset.espeak_ng.url -OutFile espeak-ng.msi -TimeoutSec 90
-            Write-Host "Download complete: $((Get-Item espeak-ng.msi).Length) bytes."
-
+            Invoke-WebRequest $asset.espeak_ng.url -OutFile build/espeak-ng.msi -TimeoutSec 90
+            Write-Host "eSpeak NG download complete: $((Get-Item build/espeak-ng.msi).Length) bytes."
             Write-Host 'Verifying eSpeak NG MSI SHA-256...'
-            $actual = (Get-FileHash espeak-ng.msi -Algorithm SHA256).Hash
-            if ($actual -ne $asset.espeak_ng.sha256) { throw "Checksum mismatch: $actual" }
-            Write-Host 'eSpeak NG MSI checksum verified.'
+            $actual = (Get-FileHash build/espeak-ng.msi -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $asset.espeak_ng.sha256.ToLowerInvariant()) { throw "eSpeak NG MSI checksum mismatch: $actual" }
+            Write-Host "eSpeak NG MSI verified ($actual)."
 
-            Write-Host "Downloading MSI extractor $($asset.msi_extractor.version)..."
-            Invoke-WebRequest $asset.msi_extractor.url -OutFile lessmsi.zip -TimeoutSec 90
-            Write-Host "Extractor download complete: $((Get-Item lessmsi.zip).Length) bytes."
-            Write-Host 'Verifying MSI extractor SHA-256...'
-            $extractorHash = (Get-FileHash lessmsi.zip -Algorithm SHA256).Hash
-            if ($extractorHash -ne $asset.msi_extractor.sha256) { throw "Extractor checksum mismatch: $extractorHash" }
-            Write-Host 'MSI extractor checksum verified.'
-
-            Expand-Archive lessmsi.zip build/lessmsi -Force
+            Write-Host "Downloading lessmsi $($asset.msi_extractor.version)..."
+            Invoke-WebRequest $asset.msi_extractor.url -OutFile build/lessmsi.zip -TimeoutSec 90
+            Write-Host "lessmsi download complete: $((Get-Item build/lessmsi.zip).Length) bytes."
+            Write-Host 'Verifying lessmsi SHA-256...'
+            $actual = (Get-FileHash build/lessmsi.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $asset.msi_extractor.sha256.ToLowerInvariant()) { throw "lessmsi checksum mismatch: $actual" }
+            Write-Host "lessmsi verified ($actual)."
+            Expand-Archive build/lessmsi.zip build/lessmsi -Force
             $lessmsi = Join-Path $PWD 'build/lessmsi/lessmsi.exe'
-            if (-not (Test-Path $lessmsi)) { throw 'lessmsi.exe missing after extractor archive expansion' }
+            if (-not (Test-Path $lessmsi)) { throw 'lessmsi.exe missing after extraction' }
 
-            New-Item -ItemType Directory -Force build/espeak | Out-Null
+            Write-Host 'Starting eSpeak NG MSI extraction (maximum 120 seconds)...'
             $extractDirectory = (Join-Path $PWD 'build/espeak') + [IO.Path]::DirectorySeparatorChar
-            Write-Host 'Starting lessmsi extraction of eSpeak NG MSI (timeout: 120 seconds)...'
-            $extract = Start-Process $lessmsi -ArgumentList @('x', (Resolve-Path espeak-ng.msi), $extractDirectory) -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $PWD 'build/lessmsi.stdout.log') -RedirectStandardError (Join-Path $PWD 'build/lessmsi.stderr.log')
-            if (-not $extract.WaitForExit(120000)) {
-              $extract.Kill($true)
-              throw 'lessmsi extraction timed out after 120 seconds'
-            }
-            if ($extract.ExitCode -ne 0) {
-              Get-Content build/lessmsi.stdout.log, build/lessmsi.stderr.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::$_" }
-              throw "lessmsi extraction returned $($extract.ExitCode)"
-            }
-            Write-Host 'lessmsi extraction completed successfully.'
-
+            $extract = Start-Process $lessmsi -ArgumentList @('x', (Resolve-Path build/espeak-ng.msi), $extractDirectory) -PassThru -NoNewWindow
+            if (-not $extract.WaitForExit(120000)) { $extract.Kill($true); throw 'eSpeak NG MSI extraction timed out' }
+            if ($extract.ExitCode -ne 0) { throw "eSpeak NG MSI extraction returned $($extract.ExitCode)" }
+            Write-Host 'eSpeak NG MSI extraction completed successfully.'
             $exe = Get-ChildItem build/espeak -Filter espeak-ng.exe -Recurse | Select-Object -First 1
-            if (-not $exe) {
-              Write-Host 'Files written by lessmsi:'
-              Get-ChildItem build/espeak -File -Recurse | Select-Object -ExpandProperty FullName | ForEach-Object { Write-Host $_ }
-              Get-Content build/lessmsi.stdout.log, build/lessmsi.stderr.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "::error::$_" }
-              throw 'No espeak-ng.exe found after MSI extraction'
+            if (-not $exe -or -not (Test-Path (Join-Path $exe.Directory.FullName 'espeak-ng-data'))) {
+              throw 'Extracted eSpeak NG executable or data directory is missing'
             }
             $script:espeakDirectory = $exe.Directory.FullName
-            "ESPEAK_DIRECTORY=$script:espeakDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append
+            "ESPEAK_DIRECTORY=$script:espeakDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+            Write-Host 'Downloading matching eSpeak NG source archive...'
+            Invoke-WebRequest $asset.espeak_ng.source_archive -OutFile build/espeak-ng-source.tar.gz -TimeoutSec 90
+            Write-Host "eSpeak NG source download complete: $((Get-Item build/espeak-ng-source.tar.gz).Length) bytes."
+            tar -xzf build/espeak-ng-source.tar.gz -C build/espeak-source
+            if ($LASTEXITCODE -ne 0) { throw "eSpeak NG source extraction returned $LASTEXITCODE" }
+            $sourceRoot = Get-ChildItem build/espeak-source -Directory | Select-Object -First 1
+            if (-not $sourceRoot -or -not (Test-Path (Join-Path $sourceRoot.FullName 'COPYING'))) {
+              throw 'Matching eSpeak NG source license file is missing'
+            }
+            "ESPEAK_SOURCE_DIRECTORY=$($sourceRoot.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+            Write-Host "Downloading Inno Setup $($asset.inno_setup.version)..."
+            Invoke-WebRequest $asset.inno_setup.url -OutFile build/innosetup.exe -TimeoutSec 90
+            Write-Host "Inno Setup download complete: $((Get-Item build/innosetup.exe).Length) bytes."
+            Write-Host 'Verifying Inno Setup SHA-256 and Authenticode signature...'
+            $actual = (Get-FileHash build/innosetup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $asset.inno_setup.sha256.ToLowerInvariant()) { throw "Inno Setup checksum mismatch: $actual" }
+            $signature = Get-AuthenticodeSignature build/innosetup.exe
+            if ($signature.Status -ne 'Valid') { throw "Inno Setup Authenticode signature is $($signature.Status)" }
+            $innoRoot = Join-Path $env:RUNNER_TEMP 'InnoSetup'
+            $install = Start-Process build/innosetup.exe -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', "/DIR=$innoRoot") -PassThru
+            if (-not $install.WaitForExit(120000)) { $install.Kill($true); throw 'Inno Setup installation timed out' }
+            if ($install.ExitCode -ne 0) { throw "Inno Setup installation returned $($install.ExitCode)" }
+            $compiler = Join-Path $innoRoot 'ISCC.exe'
+            if (-not (Test-Path $compiler)) { throw 'ISCC.exe missing after Inno Setup installation' }
+            "INNO_SETUP_COMPILER=$compiler" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           } catch {
-            Write-Output "::error::T04 eSpeak bootstrap failed: $($_.Exception.Message)"
+            Write-Output "::error::T09 build asset preparation failed: $($_.Exception.Message)"
             exit 1
           }
-      - name: Freeze standalone audio probe
+      - name: Freeze and probe standalone application
         shell: pwsh
         run: |
-          $asset = Get-Content packaging/native-assets.json | ConvertFrom-Json
-          python -m PyInstaller --clean --noconfirm --onefile --name AudioProbe `
-            --add-binary "$env:ESPEAK_DIRECTORY/espeak-ng.exe;native/espeak-ng" `
-            --add-data "$env:ESPEAK_DIRECTORY/espeak-ng-data;native/espeak-ng/espeak-ng-data" `
-            spelling_bee/audio_probe.py
-          .\dist\AudioProbe.exe --self-test --disable-native --word "unpredictable"
-          Invoke-WebRequest $asset.espeak_ng.source_archive -OutFile build/espeak-ng-source.tar.gz
-      - name: Upload frozen probe and source inputs
-        uses: actions/upload-artifact@v4
+          $ErrorActionPreference = 'Stop'
+          python -m PyInstaller --clean --noconfirm packaging/SpellingBee.spec
+          if ($LASTEXITCODE -ne 0) { throw "PyInstaller returned $LASTEXITCODE" }
+          $app = Join-Path $PWD 'dist/SpellingBee/SpellingBee.exe'
+          $csv = Join-Path $PWD 'dist/SpellingBee/_internal/spelling_bee/resources/words.csv'
+          $espeak = Get-ChildItem dist/SpellingBee -Filter espeak-ng.exe -Recurse | Select-Object -First 1
+          $qwindows = Get-ChildItem dist/SpellingBee -Filter qwindows.dll -Recurse | Select-Object -First 1
+          $speechPlugins = Get-ChildItem dist/SpellingBee -Filter '*.dll' -Recurse | Where-Object { $_.FullName -match 'texttospeech' }
+          if (-not (Test-Path $app) -or -not (Test-Path $csv) -or -not $espeak -or -not $qwindows -or -not $speechPlugins) {
+            throw 'Frozen application is missing its executable, word pack, eSpeak NG, Qt platform plugin, or speech plugin'
+          }
+          Write-Host "Bundled speech plugins: $($speechPlugins.FullName -join ', ')"
+          $report = $env:SPELLING_BEE_SELF_TEST_LOG
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $working = Join-Path $env:RUNNER_TEMP 'unrelated-build-directory'
+          New-Item -ItemType Directory -Force $working | Out-Null
+          Push-Location $working
+          try {
+            $probe = Start-Process $app -ArgumentList '--self-test' -PassThru
+            if (-not $probe.WaitForExit(90000)) { $probe.Kill($true); throw 'Frozen self-test timed out after 90 seconds' }
+            if ($probe.ExitCode -ne 0) { throw "Frozen self-test returned $($probe.ExitCode)" }
+          } finally { Pop-Location }
+          if (-not (Test-Path $report) -or -not (Select-String -Path $report -Pattern 'offline PCM passed')) {
+            throw 'Frozen self-test did not report successful resource, preference, Qt and offline audio checks'
+          }
+      - name: Build standalone ZIP and per-user installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $versionLine = Select-String -Path pyproject.toml -Pattern '^version\s*=\s*"([^"]+)"$'
+          if (-not $versionLine) { throw 'Could not read the project version from pyproject.toml' }
+          $env:SPELLING_BEE_VERSION = $versionLine.Matches[0].Groups[1].Value
+          & $env:INNO_SETUP_COMPILER packaging/SpellingBee.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler returned $LASTEXITCODE" }
+          $zip = Join-Path $PWD 'dist/SpellingBee-Windows-x64.zip'
+          Compress-Archive -Path dist/SpellingBee -DestinationPath $zip -CompressionLevel Optimal
+          $installer = Join-Path $PWD 'dist/SpellingBee-Setup.exe'
+          if (-not (Test-Path $zip) -or -not (Test-Path $installer)) { throw 'Portable ZIP or setup EXE was not produced' }
+          git archive --format=zip --output=build/SpellingBee-source.zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create the matching application source archive' }
+          $sourceArchive = Join-Path $PWD 'build/SpellingBee-source.zip'
+          $espeakSource = Join-Path $PWD 'build/espeak-ng-source.tar.gz'
+          $manifest = Join-Path $PWD 'dist/SHA256SUMS.txt'
+          @($zip, $installer, $sourceArchive, $espeakSource) | ForEach-Object {
+            $hash = (Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $([IO.Path]::GetFileName($_))"
+          } | Set-Content -Path $manifest -Encoding ascii
+      - name: Test silent install, launch and uninstall from unrelated directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installRoot = Join-Path $env:RUNNER_TEMP 'SpellingBee-installed'
+          $profile = Join-Path $env:RUNNER_TEMP 'SpellingBee-disposable-profile'
+          $working = Join-Path $env:RUNNER_TEMP 'unrelated-installed-app-directory'
+          New-Item -ItemType Directory -Force $working | Out-Null
+          Push-Location $working
+          try {
+            $portableRoot = Join-Path $env:RUNNER_TEMP 'SpellingBee-portable-test'
+            Expand-Archive (Join-Path $env:GITHUB_WORKSPACE 'dist/SpellingBee-Windows-x64.zip') $portableRoot -Force
+            $portableApp = Join-Path $portableRoot 'SpellingBee/SpellingBee.exe'
+            if (-not (Test-Path $portableApp)) { throw 'Portable ZIP did not contain the expected application layout' }
+            $portableLog = Join-Path $env:RUNNER_TEMP 'portable-self-test.log'
+            $env:SPELLING_BEE_SELF_TEST_LOG = $portableLog
+            $portableTest = Start-Process $portableApp -ArgumentList '--self-test' -PassThru
+            if (-not $portableTest.WaitForExit(90000)) { $portableTest.Kill($true); throw 'Portable ZIP self-test timed out' }
+            if ($portableTest.ExitCode -ne 0 -or -not (Select-String -Path $portableLog -Pattern 'offline PCM passed')) {
+              throw 'Portable ZIP failed its resource, seed, settings, Qt, or offline speech checks'
+            }
+
+            $setupPath = Join-Path $env:GITHUB_WORKSPACE 'dist/SpellingBee-Setup.exe'
+            $setup = Start-Process $setupPath -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$installRoot") -PassThru
+            if (-not $setup.WaitForExit(120000)) { $setup.Kill($true); throw 'Silent setup timed out' }
+            if ($setup.ExitCode -ne 0) { throw "Silent setup returned $($setup.ExitCode)" }
+            $installed = Join-Path $installRoot 'SpellingBee.exe'
+            if (-not (Test-Path $installed)) { throw 'Installed application executable is missing' }
+
+            $log = Join-Path $env:RUNNER_TEMP 'installed-self-test.log'
+            $env:SPELLING_BEE_SELF_TEST_LOG = $log
+            $selfTest = Start-Process $installed -ArgumentList '--self-test' -PassThru
+            if (-not $selfTest.WaitForExit(90000)) { $selfTest.Kill($true); throw 'Installed self-test timed out' }
+            if ($selfTest.ExitCode -ne 0 -or -not (Select-String -Path $log -Pattern 'offline PCM passed')) {
+              throw 'Installed self-test failed its resource, seed, settings, Qt, or offline speech checks'
+            }
+
+            $env:SPELLING_BEE_DATA_DIR = $profile
+            $appProcess = Start-Process $installed -PassThru
+            $profileDatabase = Join-Path $profile 'bee.sqlite3'
+            for ($attempt = 0; $attempt -lt 30 -and -not (Test-Path $profileDatabase); $attempt++) {
+              if ($appProcess.HasExited) { throw "Installed home window exited with $($appProcess.ExitCode)" }
+              Start-Sleep -Seconds 1
+            }
+            if ($appProcess.HasExited) { throw "Installed home window exited with $($appProcess.ExitCode)" }
+            if (-not (Test-Path $profileDatabase)) { throw 'Installed app did not create the disposable profile within 30 seconds' }
+            $appProcess.Kill($true)
+            if (-not $appProcess.WaitForExit(15000)) { throw 'Installed application did not close after the smoke test' }
+            if (-not (Test-Path $profileDatabase)) { throw 'Installed launch did not seed the disposable profile' }
+            $wordCount = python -c "import os,sqlite3; c=sqlite3.connect(os.path.join(os.environ['SPELLING_BEE_DATA_DIR'],'bee.sqlite3')); print(c.execute('SELECT count(*) FROM words').fetchone()[0])"
+            if ($LASTEXITCODE -ne 0 -or [int]$wordCount -lt 90) { throw "Installed launch created an incomplete starter catalog: $wordCount words" }
+            if (Test-Path (Join-Path $installRoot 'bee.sqlite3')) { throw 'Application data was written into the installation tree' }
+
+            $uninstaller = Join-Path $installRoot 'unins000.exe'
+            $remove = Start-Process $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru
+            if (-not $remove.WaitForExit(120000)) { $remove.Kill($true); throw 'Uninstall timed out' }
+            if ($remove.ExitCode -ne 0 -or (Test-Path $installRoot)) { throw 'Silent uninstall did not remove the program files' }
+            if (-not (Test-Path (Join-Path $profile 'bee.sqlite3'))) { throw 'Uninstall removed the user profile' }
+          } finally {
+            Remove-Item Env:SPELLING_BEE_DATA_DIR -ErrorAction SilentlyContinue
+            Remove-Item Env:SPELLING_BEE_SELF_TEST_LOG -ErrorAction SilentlyContinue
+            Pop-Location
+          }
+      - name: Verify distributable files and source notices
+        shell: pwsh
+        run: |
+          $required = @(
+            'dist/SpellingBee-Windows-x64.zip', 'dist/SpellingBee-Setup.exe', 'dist/SHA256SUMS.txt',
+            'build/SpellingBee-source.zip', 'build/espeak-ng-source.tar.gz',
+            'packaging/THIRD-PARTY-NOTICES.md',
+            'dist/SpellingBee/_internal/licenses/THIRD-PARTY-NOTICES.md',
+            'dist/SpellingBee/_internal/licenses/ESPEAK-NG-NOTICE.md',
+            'dist/SpellingBee/_internal/licenses/eSpeak-NG/COPYING'
+          )
+          foreach ($file in $required) { if (-not (Test-Path $file)) { throw "Required output missing: $file" } }
+          Write-Host 'Portable application, installer, hashes, matching sources and notices are present.'
+      - name: Upload verified Windows distributions
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: spelling-bee-audio-probe-windows
+          name: spelling-bee-windows-x64
+          if-no-files-found: error
           path: |
-            dist/AudioProbe.exe
+            dist/SpellingBee-Windows-x64.zip
+            dist/SpellingBee-Setup.exe
+            dist/SHA256SUMS.txt
+            build/SpellingBee-source.zip
             build/espeak-ng-source.tar.gz
+            packaging/THIRD-PARTY-NOTICES.md
             packaging/ESPEAK-NG-NOTICE.md
             packaging/native-assets.json

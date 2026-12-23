@@ -32,3 +32,8 @@ def test_data_and_resource_paths_are_distinct(tmp_path: Path, monkeypatch) -> No
     assert app.data_root(tmp_path / "other") == tmp_path / "other"
     assert not (tmp_path / "profile").exists()
     assert app.resource_path("words.csv").parent == Path(app.__file__).resolve().parent / "resources"
+
+
+def test_self_test_switch_runs_before_starting_the_desktop(monkeypatch) -> None:
+    monkeypatch.setattr(app, "self_test", lambda: 7)
+    assert app.main(("SpellingBee", "--self-test")) == 7

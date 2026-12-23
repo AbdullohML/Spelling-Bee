@@ -100,7 +100,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | DONE |
 | T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | DONE |
 | T08 | Live windows and results | T07 | P0 | 2–3 h | DONE |
-| T09 | Windows bundle and installer | T08 | P1 | 1–2 h | NOT STARTED |
+| T09 | Windows bundle and installer | T08 | P1 | 1–2 h | IN PROGRESS |
 | T10 | Release verification | T09 | P1 | 2–4 h | NOT STARTED |
 
 Budget **15–26 focused hours**. Aim for a working competition within two focused days. Editorial review, packaging fixes and Windows hardware checks may extend release. T04 can start directly after T01 to surface audio risks early. Do not shorten the release checklist to meet an estimate.

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import subprocess
 import sys
+import tempfile
+import wave
 from pathlib import Path
 from typing import Sequence
 
@@ -88,9 +91,80 @@ def create_window() -> QMainWindow:
     return window
 
 
+def self_test() -> int:
+    """Validate the frozen bundle without writing beside the installation."""
+    try:
+        app = QApplication([APP_NAME])
+        from PySide6.QtTextToSpeech import QTextToSpeech
+        from .seed import starter_words
+
+        csv_path = resource_path("words.csv")
+        espeak = resource_path("native", "espeak-ng", "espeak-ng.exe")
+        if not csv_path.is_file() or not espeak.is_file():
+            raise RuntimeError("Bundled starter words or eSpeak NG executable is missing")
+        with tempfile.TemporaryDirectory(prefix="spelling-bee-self-test-") as temporary:
+            root = Path(temporary)
+            store = Store(root)
+            try:
+                store.initialize(starter_words())
+                word_count = len(store.list_words())
+                if word_count < 90:
+                    raise RuntimeError("The packaged starter catalog is incomplete")
+                store.save_settings({
+                    "voice": "Auto",
+                    "rate": 0.15,
+                    "preferred_display": None,
+                    "fullscreen": False,
+                })
+                store.close()
+
+                store = Store(root)
+                store.initialize(starter_words())
+                if len(store.list_words()) != word_count:
+                    raise RuntimeError("Reopening the temporary profile changed the starter catalog")
+                if store.load_settings()["rate"] != 0.15:
+                    raise RuntimeError("Temporary preference did not survive reopening the profile")
+            finally:
+                store.close()
+
+            output = root / "offline-probe.wav"
+            result = subprocess.run(
+                [str(espeak), f"--path={espeak.parent}", "-v", "en-us", "--stdin", "-w", str(output)],
+                input=b"unpredictable", capture_output=True, timeout=20, check=False,
+            )
+            if result.returncode != 0 or not output.is_file():
+                detail = result.stderr.decode("utf-8", errors="replace")[-2000:]
+                raise RuntimeError(f"Bundled offline speech failed: {detail}")
+            with wave.open(str(output), "rb") as audio:
+                if audio.getnframes() < 1 or audio.getframerate() < 8000 or audio.getcomptype() != "NONE":
+                    raise RuntimeError("Bundled offline speech did not create valid PCM")
+        engines = QTextToSpeech.availableEngines()
+        _self_test_log(f"Qt speech engines: {engines}")
+        _self_test_log("Packaged resources, temporary profile, preferences, Qt and offline PCM passed.")
+        app.quit()
+        return 0
+    except Exception as exc:
+        _self_test_log(f"Spelling Bee self-test failed: {exc}", error=True)
+        return 1
+
+
+def _self_test_log(message: str, *, error: bool = False) -> None:
+    stream = sys.stderr if error else sys.stdout
+    if stream is not None:
+        print(message, file=stream)
+        return
+    report = os.environ.get("SPELLING_BEE_SELF_TEST_LOG")
+    if report:
+        with Path(report).open("a", encoding="utf-8") as log:
+            log.write(message + "\n")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(argv) if argv is not None else sys.argv
+    if "--self-test" in arguments[1:]:
+        return self_test()
     configure_identity()
-    app = QApplication(list(argv) if argv is not None else sys.argv)
+    app = QApplication(arguments)
     configure_identity()
 
     root = data_root()
