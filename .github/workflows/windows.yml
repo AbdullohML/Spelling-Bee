@@ -66,8 +66,9 @@ jobs:
             if (-not (Test-Path $lessmsi)) { throw 'lessmsi.exe missing after extractor archive expansion' }
 
             New-Item -ItemType Directory -Force build/espeak | Out-Null
+            $extractDirectory = (Join-Path $PWD 'build/espeak') + [IO.Path]::DirectorySeparatorChar
             Write-Host 'Starting lessmsi extraction of eSpeak NG MSI (timeout: 120 seconds)...'
-            $extract = Start-Process $lessmsi -ArgumentList @('x', (Resolve-Path espeak-ng.msi), (Join-Path $PWD 'build/espeak')) -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $PWD 'build/lessmsi.stdout.log') -RedirectStandardError (Join-Path $PWD 'build/lessmsi.stderr.log')
+            $extract = Start-Process $lessmsi -ArgumentList @('x', (Resolve-Path espeak-ng.msi), $extractDirectory) -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $PWD 'build/lessmsi.stdout.log') -RedirectStandardError (Join-Path $PWD 'build/lessmsi.stderr.log')
             if (-not $extract.WaitForExit(120000)) {
               $extract.Kill($true)
               throw 'lessmsi extraction timed out after 120 seconds'

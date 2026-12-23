@@ -135,7 +135,7 @@ Budget **15–26 focused hours**. Aim for a working competition within two focus
 - **Test** `test_audio.py` for voice selection, missing voice, speed, override precedence, timeout, replay and stale callbacks with doubles. Also freeze a probe on Windows after tests, enumerate plugins and generate real nonempty PCM for an arbitrary new word with native voices disabled.
 - **Accept** when Qt stays responsive, packaged offline synthesis works without a system eSpeak installation, and license/source inputs are accounted for. Track audible quality separately in T10.
 
-T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The frozen `AudioProbe.exe` forces the bundled fallback, speaks an arbitrary test word and checks the generated WAV. CI verifies the MSI checksum before administrative extraction and retains the matching upstream source archive and notice with the probe artifact.
+T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The frozen `AudioProbe.exe` forces the bundled fallback, speaks an arbitrary test word and checks the generated WAV. CI verifies the MSI checksum before extracting it with the checksum-pinned `lessmsi` tool, then retains the matching upstream source archive and notice with the probe artifact.
 
 ### T05 · Starter pack and administration
 
