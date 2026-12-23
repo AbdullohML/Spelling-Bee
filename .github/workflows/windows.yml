@@ -48,8 +48,11 @@ jobs:
             $actual = (Get-FileHash espeak-ng.msi -Algorithm SHA256).Hash
             if ($actual -ne $asset.espeak_ng.sha256) { throw "Checksum mismatch: $actual" }
             New-Item -ItemType Directory -Force build/espeak | Out-Null
-            $extract = Start-Process msiexec.exe -ArgumentList @('/a', (Resolve-Path espeak-ng.msi), '/qn', "TARGETDIR=$PWD/build/espeak") -Wait -PassThru -NoNewWindow
-            if ($extract.ExitCode -ne 0) { throw "MSI extraction returned $($extract.ExitCode)" }
+            $extract = Start-Process msiexec.exe -ArgumentList @('/a', (Resolve-Path espeak-ng.msi), '/qn', '/norestart', "/l*v$PWD/build/espeak-msi.log", "TARGETDIR=$PWD/build/espeak") -Wait -PassThru -NoNewWindow
+            if ($extract.ExitCode -ne 0) {
+              Get-Content build/espeak-msi.log -Tail 35 | ForEach-Object { Write-Output "::error::$_" }
+              throw "MSI extraction returned $($extract.ExitCode)"
+            }
             $exe = Get-ChildItem build/espeak -Filter espeak-ng.exe -Recurse | Select-Object -First 1
             if (-not $exe) { throw 'No espeak-ng.exe found after MSI extraction' }
             $script:espeakDirectory = $exe.Directory.FullName
