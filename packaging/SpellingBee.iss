@@ -35,4 +35,8 @@ Source: "{#DistDir}\SpellingBee\*"; DestDir: "{app}"; Flags: ignoreversion recur
 
 [Icons]
 Name: "{autoprograms}\Spelling Bee"; Filename: "{app}\SpellingBee.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Spelling Bee"; Filename: "{app}\SpellingBee.exe"; WorkingDir: "{app}"
 Name: "{autoprograms}\Uninstall Spelling Bee"; Filename: "{uninstallexe}"
+
+[Run]
+Filename: "{app}\SpellingBee.exe"; Description: "Launch Spelling Bee"; Flags: nowait postinstall skipifsilent

@@ -241,6 +241,61 @@ jobs:
             Remove-Item Env:SPELLING_BEE_SELF_TEST_LOG -ErrorAction SilentlyContinue
             Pop-Location
           }
+      - name: Verify default installation, shortcuts and Windows home window
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installRoot = Join-Path $env:LOCALAPPDATA 'Programs/SpellingBee'
+          $profile = Join-Path $env:RUNNER_TEMP 'SpellingBee-default-profile'
+          $setupPath = Join-Path $env:GITHUB_WORKSPACE 'dist/SpellingBee-Setup.exe'
+          $startLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'Spelling Bee.lnk'
+          $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Spelling Bee.lnk'
+          if (Test-Path $installRoot) { throw "Default installation path already exists: $installRoot" }
+          $appProcess = $null
+          try {
+            Write-Host "Installing to the default user directory: $installRoot"
+            $setup = Start-Process $setupPath -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru
+            if (-not $setup.WaitForExit(120000)) { $setup.Kill($true); throw 'Default installation timed out' }
+            if ($setup.ExitCode -ne 0) { throw "Default installation returned $($setup.ExitCode)" }
+            $installed = Join-Path $installRoot 'SpellingBee.exe'
+            if (-not (Test-Path $installed)) { throw "Default installation executable is missing: $installed" }
+            $shell = New-Object -ComObject WScript.Shell
+            foreach ($link in @($startLink, $desktopLink)) {
+              if (-not (Test-Path $link)) { throw "Application shortcut is missing: $link" }
+              $target = $shell.CreateShortcut($link).TargetPath
+              if (-not [string]::Equals($target, $installed, [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Shortcut $link points to $target instead of $installed"
+              }
+            }
+            Write-Host 'Default installation and shortcut targets verified.'
+            $env:SPELLING_BEE_DATA_DIR = $profile
+            $env:QT_QPA_PLATFORM = 'windows'
+            $appProcess = Start-Process $installed -PassThru
+            $foundWindow = $false
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+              $appProcess.Refresh()
+              if ($appProcess.HasExited) { throw "Default installation exited with $($appProcess.ExitCode)" }
+              if ($appProcess.MainWindowHandle -ne 0 -and $appProcess.MainWindowTitle -eq 'Spelling Bee') {
+                $foundWindow = $true
+                break
+              }
+              Start-Sleep -Seconds 1
+            }
+            if (-not $foundWindow) { throw 'The installed application did not open its Windows home window within 60 seconds' }
+            Write-Host 'Installed application opened the Spelling Bee home window using the Windows Qt platform.'
+            if (-not $appProcess.CloseMainWindow()) { throw 'Could not close the home window' }
+            if (-not $appProcess.WaitForExit(15000)) { throw 'The home window did not close within 15 seconds' }
+            if ($appProcess.ExitCode -ne 0) { throw "The application exited with $($appProcess.ExitCode)" }
+            $remove = Start-Process (Join-Path $installRoot 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru
+            if (-not $remove.WaitForExit(120000)) { $remove.Kill($true); throw 'Default installation uninstall timed out' }
+            if ($remove.ExitCode -ne 0) { throw "Default uninstall returned $($remove.ExitCode)" }
+            if ((Test-Path $startLink) -or (Test-Path $desktopLink)) { throw 'Uninstall left an application shortcut behind' }
+            if (-not (Test-Path (Join-Path $profile 'bee.sqlite3'))) { throw 'Uninstall removed the user profile' }
+          } finally {
+            if ($appProcess -and -not $appProcess.HasExited) { $appProcess.Kill($true) }
+            Remove-Item Env:SPELLING_BEE_DATA_DIR -ErrorAction SilentlyContinue
+            $env:QT_QPA_PLATFORM = 'offscreen'
+          }
       - name: Verify distributable files and source notices
         shell: pwsh
         run: |
