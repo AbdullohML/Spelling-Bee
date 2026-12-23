@@ -41,17 +41,23 @@ jobs:
       - name: Fetch and verify eSpeak NG
         shell: pwsh
         run: |
-          $asset = Get-Content packaging/native-assets.json | ConvertFrom-Json
-          Invoke-WebRequest $asset.espeak_ng.url -OutFile espeak-ng.msi
-          $actual = (Get-FileHash espeak-ng.msi -Algorithm SHA256).Hash
-          if ($actual -ne $asset.espeak_ng.sha256) { throw "eSpeak NG checksum mismatch: $actual" }
-          New-Item -ItemType Directory -Force build/espeak | Out-Null
-          $extract = Start-Process msiexec.exe -ArgumentList @('/a', (Resolve-Path espeak-ng.msi), '/qn', "TARGETDIR=$PWD/build/espeak") -Wait -PassThru -NoNewWindow
-          if ($extract.ExitCode -ne 0) { throw "eSpeak NG extraction failed: $($extract.ExitCode)" }
-          $exe = Get-ChildItem build/espeak -Filter espeak-ng.exe -Recurse | Select-Object -First 1
-          if (-not $exe) { throw 'eSpeak NG executable was not extracted' }
-          $script:espeakDirectory = $exe.Directory.FullName
-          "ESPEAK_DIRECTORY=$script:espeakDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $ErrorActionPreference = 'Stop'
+          try {
+            $asset = Get-Content packaging/native-assets.json | ConvertFrom-Json
+            Invoke-WebRequest $asset.espeak_ng.url -OutFile espeak-ng.msi
+            $actual = (Get-FileHash espeak-ng.msi -Algorithm SHA256).Hash
+            if ($actual -ne $asset.espeak_ng.sha256) { throw "Checksum mismatch: $actual" }
+            New-Item -ItemType Directory -Force build/espeak | Out-Null
+            $extract = Start-Process msiexec.exe -ArgumentList @('/a', (Resolve-Path espeak-ng.msi), '/qn', "TARGETDIR=$PWD/build/espeak") -Wait -PassThru -NoNewWindow
+            if ($extract.ExitCode -ne 0) { throw "MSI extraction returned $($extract.ExitCode)" }
+            $exe = Get-ChildItem build/espeak -Filter espeak-ng.exe -Recurse | Select-Object -First 1
+            if (-not $exe) { throw 'No espeak-ng.exe found after MSI extraction' }
+            $script:espeakDirectory = $exe.Directory.FullName
+            "ESPEAK_DIRECTORY=$script:espeakDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append
+          } catch {
+            Write-Output "::error::T04 eSpeak bootstrap failed: $($_.Exception.Message)"
+            exit 1
+          }
       - name: Freeze standalone audio probe
         shell: pwsh
         run: |
