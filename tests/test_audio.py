@@ -161,7 +161,7 @@ def test_wav_override_takes_precedence(qtbot, tmp_path):
     effect = FakeEffect
     speaker = Speaker(data_root=tmp_path, engine=FakeEngine(), espeak=None, effect_factory=effect)
     speaker.play("ignored", wav_path, rate=0.2)
-    assert speaker.effect.source.toLocalFile() == str(wav_path.resolve())
+    assert Path(speaker.effect.source.toLocalFile()) == wav_path.resolve()
     assert speaker.effect.play_count == 1
     assert not speaker.engine.words
     speaker.stop()
