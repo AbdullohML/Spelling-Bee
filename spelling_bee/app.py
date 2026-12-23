@@ -8,10 +8,12 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-from PySide6.QtCore import QCoreApplication, QStandardPaths, Qt
+from PySide6.QtCore import QCoreApplication, QLockFile, QObject, QStandardPaths, Qt
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox
 
 from .storage import Store
+from .audio import Speaker
+from .controller import SessionController
 
 APP_NAME = "SpellingBee"
 
@@ -55,6 +57,22 @@ def open_store(root: Path) -> Store:
     return store
 
 
+def acquire_profile_lock(root: Path) -> QLockFile:
+    """Prevent a second process from owning a profile at the same time."""
+    profile = Path(root)
+    profile.mkdir(parents=True, exist_ok=True)
+    lock = QLockFile(str(profile / "profile.lock"))
+    lock.setStaleLockTime(30_000)
+    if not lock.tryLock(0):
+        raise RuntimeError("This profile is already open in another Spelling Bee window")
+    return lock
+
+
+def create_session_controller(store: Store, speaker: Speaker, parent: QObject | None = None) -> SessionController:
+    """Wire the single profile controller for the application lifetime."""
+    return SessionController(store, speaker, parent=parent)
+
+
 def create_window() -> QMainWindow:
     window = QMainWindow()
     window.setWindowTitle("Spelling Bee")
@@ -70,17 +88,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_identity()
     app = QApplication(list(argv) if argv is not None else sys.argv)
     configure_identity()
-    from .audio import Speaker
     from .ui.admin import AdminWindow
 
     root = data_root()
+    lock: QLockFile | None = None
     try:
+        lock = acquire_profile_lock(root)
         store = open_store(root)
     except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+        if lock is not None:
+            lock.unlock()
         QMessageBox.critical(None, "Spelling Bee could not open", f"Profile: {root}\n\n{exc}")
         return 1
     app.aboutToQuit.connect(store.close)
+    app.aboutToQuit.connect(lock.unlock)
     speaker = Speaker(data_root=root)
+    controller = create_session_controller(store, speaker, app)
     window = AdminWindow(store, root, speaker)
+    window.session_controller = controller
     window.show()
     return app.exec()

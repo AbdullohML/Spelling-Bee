@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Mapping
@@ -321,6 +321,15 @@ class Store:
             raise StorageError("Competition status does not match saved payload")
         self._check_word_references(session)
         return SavedSession(row["id"], row["revision"], session)
+
+    def discard_session(self, expected_revision: int, session_id: str) -> SavedSession:
+        """Mark the current recoverable session cancelled without awarding results."""
+        current = self.load_open()
+        if current is None or current.id != session_id or current.revision != expected_revision:
+            raise StorageError("Competition changed elsewhere; reload before retrying")
+        candidate = replace(current.session, status=Status.CANCELLED, undo=None,
+                            revealed=frozenset(), outcome=None)
+        return self.save_session(candidate, expected_revision, session_id)
 
     def _check_word_references(self, session: Session) -> None:
         for word_id, level_id in ((session.turn.word_id, session.config.round_levels[session.turn.round_index]),

@@ -97,7 +97,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T03 | SQLite, word validation and CSV | T02 | P0 | 2–3 h | DONE |
 | T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | DONE |
 | T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | DONE |
-| T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | NOT STARTED |
+| T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | IN PROGRESS |
 | T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | NOT STARTED |
 | T08 | Live windows and results | T07 | P0 | 2–3 h | NOT STARTED |
 | T09 | Windows bundle and installer | T08 | P1 | 1–2 h | NOT STARTED |
