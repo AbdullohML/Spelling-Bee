@@ -39,6 +39,7 @@ class SavedSession:
     id: str
     revision: int
     session: Session
+    updated_utc: str
 
 
 def _utc_now() -> str:
@@ -320,7 +321,7 @@ class Store:
         if session.status.value != row["status"]:
             raise StorageError("Competition status does not match saved payload")
         self._check_word_references(session)
-        return SavedSession(row["id"], row["revision"], session)
+        return SavedSession(row["id"], row["revision"], session, row["updated_utc"])
 
     def discard_session(self, expected_revision: int, session_id: str) -> SavedSession:
         """Mark the current recoverable session cancelled without awarding results."""
@@ -358,7 +359,7 @@ class Store:
                                (session_id, 1, candidate.status.value, SESSION_VERSION, payload, now, now))
             except sqlite3.IntegrityError as exc:
                 raise StorageError("An open competition already exists") from exc
-            return SavedSession(session_id, 1, candidate)
+            return SavedSession(session_id, 1, candidate, now)
         try:
             UUID(str(session_id))
         except (TypeError, ValueError) as exc:
@@ -368,7 +369,7 @@ class Store:
                     WHERE id=? AND revision=?""", (candidate.status.value, payload, now, session_id, expected_revision))
             if cursor.rowcount != 1:
                 raise StorageError("Competition changed elsewhere; reload before retrying")
-        return SavedSession(session_id, expected_revision + 1, candidate)
+        return SavedSession(session_id, expected_revision + 1, candidate, now)
 
     def refill_session(self, draft: WordDraft, expected_revision: int, session_id: str) -> SavedSession:
         """Insert a shortage word and advance its session in one transaction."""
@@ -381,10 +382,11 @@ class Store:
             word_id = self._insert(draft)
             candidate = apply(current.session, Refill(word_id, draft.level_id))
             payload = _encode(candidate)
+            updated_utc = _utc_now()
             db.execute("UPDATE sessions SET revision=revision+1,status=?,payload_json=?,updated_utc=? WHERE id=?",
-                       (candidate.status.value, payload, _utc_now(), session_id))
+                       (candidate.status.value, payload, updated_utc, session_id))
             db.commit()
         except Exception:
             db.rollback()
             raise
-        return SavedSession(session_id, expected_revision + 1, candidate)
+        return SavedSession(session_id, expected_revision + 1, candidate, updated_utc)

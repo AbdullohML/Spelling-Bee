@@ -54,11 +54,11 @@ class Speaker(QObject):
     def __init__(self, *, data_root: Path, engine: QTextToSpeech | None = None,
                  espeak: Path | None = None, parent: QObject | None = None,
                  timeout_ms: int = 15000, use_native: bool = True,
-                 effect_factory=QSoundEffect):
+                 effect_factory=QSoundEffect, voice: str = "Auto", rate: float = 0.0):
         super().__init__(parent)
         self.data_root = Path(data_root)
         self.data_root.mkdir(parents=True, exist_ok=True)
-        self.engine = engine if engine is not None else self._english_engine() if use_native else None
+        self.engine = engine if engine is not None else self._english_engine(voice) if use_native else None
         self.espeak = Path(espeak) if espeak else self._find_espeak()
         self.effect: QSoundEffect | None = None
         self._effect_factory = effect_factory
@@ -80,9 +80,10 @@ class Speaker(QObject):
         self._pending_text = ""
         self._current_text = ""
         self._current_rate = 0.0
+        self.default_rate = max(-0.35, min(0.25, float(rate)))
 
     @staticmethod
-    def _english_engine() -> QTextToSpeech | None:
+    def _english_engine(preferred_voice: str = "Auto") -> QTextToSpeech | None:
         for name in QTextToSpeech.availableEngines():
             if name == "mock":
                 continue
@@ -90,7 +91,8 @@ class Speaker(QObject):
                 engine = QTextToSpeech(name)
                 voices = [voice for voice in engine.availableVoices() if voice.locale().name().lower().startswith("en")]
                 if voices:
-                    preferred = next((v for v in voices if v.locale().name().lower().startswith("en_us")), voices[0])
+                    selected = next((v for v in voices if v.name() == preferred_voice), None)
+                    preferred = selected or next((v for v in voices if v.locale().name().lower().startswith("en_us")), voices[0])
                     engine.setVoice(preferred)
                     return engine
                 engine.deleteLater()
@@ -113,6 +115,23 @@ class Speaker(QObject):
     def voices(self) -> tuple[QVoice, ...]:
         return tuple(self.engine.availableVoices()) if self.engine is not None else ()
 
+    def set_voice(self, name: str) -> bool:
+        """Select an installed English voice, falling back to Auto when requested."""
+        if self.engine is None:
+            return name == "Auto"
+        voices = [voice for voice in self.engine.availableVoices()
+                  if voice.locale().name().lower().startswith("en")]
+        if name == "Auto":
+            selected = next((voice for voice in voices
+                             if voice.locale().name().lower().startswith("en_us")),
+                            voices[0] if voices else None)
+        else:
+            selected = next((voice for voice in voices if voice.name() == name), None)
+        if selected is None:
+            return name == "Auto" and not voices
+        self.engine.setVoice(selected)
+        return True
+
     def _set_busy(self, value: bool) -> None:
         if self._busy != value:
             self._busy = value
@@ -126,12 +145,13 @@ class Speaker(QObject):
         self.effect.setSource(QUrl.fromLocalFile(str(path.resolve())))
         self.effect.play()
 
-    def play(self, text: str, wav_path: Path | None = None, rate: float = 0.0) -> None:
+    def play(self, text: str, wav_path: Path | None = None, rate: float | None = None) -> None:
         if not text.strip() and wav_path is None:
             self.error.emit("There is no word to pronounce")
             return
         self.stop()
         self._generation += 1
+        rate = self.default_rate if rate is None else rate
         self._set_busy(True)
         if wav_path is not None:
             path = Path(wav_path)

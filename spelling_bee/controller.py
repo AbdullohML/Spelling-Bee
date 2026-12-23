@@ -202,9 +202,14 @@ class SessionController(QObject):
         if not self._begin_command():
             return False
         try:
-            if self._session is None or self._session_id is None or self._revision is None:
-                return self._reject("There is no active competition to discard")
-            self.store.discard_session(self._revision, self._session_id)
+            if self._session_id is None or self._revision is None:
+                saved = self.store.load_open()
+                if saved is None:
+                    return self._reject("There is no saved competition to discard")
+                session_id, revision = saved.id, saved.revision
+            else:
+                session_id, revision = self._session_id, self._revision
+            self.store.discard_session(revision, session_id)
             self.speaker.stop()
             self._session = None
             self._session_id = None

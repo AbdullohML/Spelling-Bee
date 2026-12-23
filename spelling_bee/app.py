@@ -14,6 +14,8 @@ from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox
 from .storage import Store
 from .audio import Speaker
 from .controller import SessionController
+from .ui.home import HomeWindow
+from .ui.theme import apply_theme
 
 APP_NAME = "SpellingBee"
 
@@ -88,9 +90,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_identity()
     app = QApplication(list(argv) if argv is not None else sys.argv)
     configure_identity()
-    from .ui.admin import AdminWindow
 
     root = data_root()
+    apply_theme(app)
     lock: QLockFile | None = None
     try:
         lock = acquire_profile_lock(root)
@@ -102,9 +104,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     app.aboutToQuit.connect(store.close)
     app.aboutToQuit.connect(lock.unlock)
-    speaker = Speaker(data_root=root)
+    settings = store.load_settings()
+    speaker = Speaker(data_root=root, voice=str(settings["voice"]), rate=float(settings["rate"]))
     controller = create_session_controller(store, speaker, app)
-    window = AdminWindow(store, root, speaker)
-    window.session_controller = controller
+    window = HomeWindow(store, controller, speaker, root)
     window.show()
     return app.exec()

@@ -157,6 +157,14 @@ def test_native_voice_speed_and_error_falls_back(qtbot, tmp_path):
     speaker.stop()
 
 
+def test_saved_default_rate_is_used_when_play_has_no_override(qtbot, tmp_path):
+    engine = FakeEngine()
+    speaker = Speaker(data_root=tmp_path, engine=engine, use_native=False, rate=0.18)
+    speaker.play("word")
+    assert engine.rate == 0.18
+    speaker.stop()
+
+
 def test_native_completion_clears_busy(qtbot, tmp_path):
     engine = FakeEngine()
     speaker = Speaker(data_root=tmp_path, engine=engine, use_native=False)
