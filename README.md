@@ -98,7 +98,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T04 | Offline audio and frozen probe | T01 | P0 | 1–2 h | DONE |
 | T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | DONE |
 | T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | DONE |
-| T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | IN PROGRESS |
+| T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | DONE |
 | T08 | Live windows and results | T07 | P0 | 2–3 h | NOT STARTED |
 | T09 | Windows bundle and installer | T08 | P1 | 1–2 h | NOT STARTED |
 | T10 | Release verification | T09 | P1 | 2–4 h | NOT STARTED |
@@ -160,6 +160,8 @@ T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The
 - **Build** `ui/home.py`, `settings.py`, `setup.py`, `theme.py` and navigation in `app.py`. Follow [screens](docs/DESIGN.md#screens-and-interaction). Wire administration, voice test, availability, display choices, resume and confirmed discard. Hand committed sessions to a single live-view entry point.
 - **Test** `test_setup.py` with qtbot and simulated screen lists. Cover form resizing, defaults, invalid names/counts, repeated levels, missing display, saved preferences and double Start.
 - **Accept** when all home routes work and Start or Resume yields exactly one valid persisted session to a test observer. T08 supplies the live windows.
+
+**Verification, 2026-12-23** — The pinned Python 3.13 Ubuntu suite passed with 85 tests; `pip check` and `git diff --check` passed. Qt tests cover home routes, administration return, preferences and voice selection, setup defaults and resizing, invalid/shortage states, saved/missing displays, and exactly-once Start/Resume with persisted sessions. [Windows run 51328972942](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51328972942) passed on `b24dd6b`, including the full suite, native bootstrap and frozen offline audio probe. Display hardware and projection rehearsal remain in T08/T10.
 
 ### T08 · Live windows and results
 
