@@ -101,7 +101,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | DONE |
 | T08 | Live windows and results | T07 | P0 | 2–3 h | DONE |
 | T09 | Windows bundle and installer | T08 | P1 | 1–2 h | DONE |
-| T10 | Release verification | T09 | P1 | 2–4 h | NOT STARTED |
+| T10 | Release verification | T09 | P1 | 2–4 h | BLOCKED |
 
 Budget **15–26 focused hours**. Aim for a working competition within two focused days. Editorial review, packaging fixes and Windows hardware checks may extend release. T04 can start directly after T01 to surface audio risks early. Do not shorten the release checklist to meet an estimate.
 
@@ -185,6 +185,8 @@ T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The
 - **Test** every manual scenario on real target systems. Add regression tests alongside any corrections and rebuild/retest affected artifacts.
 - **Accept** only after all required checks pass, including editorial, licensing, offline audio and both Windows versions. Record missing hardware or access as a blocker.
 
+**Blocked, 2026-12-23** — The Ubuntu suite passed 95 tests and `pip check`. The exact T09 CI artifact and hosted Windows results are identified in [the release check](docs/RELEASE-CHECK.md). Clean offline Windows 10 and 11 systems, classroom audio and projection, editorial records and the redistribution audit still require verification. The artifact download also timed out; its individual files and hashes remain unchecked locally.
+
 ## Testing strategy
 
 Run focused tests during each change, then `python -m pytest -q` before handoff. Pure tests own rule correctness. SQLite tests use fresh on-disk databases, close/reopen and deliberate failures. Qt tests drive widgets and wait for signals with timeouts. CI exercises the actual frozen package. No test may touch a teacher's profile. Doubles, generated audio bytes and headless runs cannot verify audible speech or projector behavior.
@@ -199,7 +201,7 @@ Planned workflow on a clean `windows-2025` runner, also reproducible locally on 
 4. Run `ISCC.exe packaging/SpellingBee.iss`. Use stable AppId, x64, lowest privileges, per-user `{localappdata}\Programs\SpellingBee`, Start menu shortcut and standard uninstaller. Close running app before upgrade. Replace only managed program files. Never remove the data root.
 5. Test installed files, then [upload artifacts](https://docs.github.com/en/actions/tutorials/store-and-share-data) named `SpellingBee-Windows-x64.zip` (entire dist folder), `SpellingBee-Setup.exe`, SHA-256 manifest and corresponding source archive(s). Keep durable source access with any distributed release. The executable runs without installed Python and requires its adjacent packaged files.
 
-**For teachers once released** — run `SpellingBee-Setup.exe`, follow the prompts and open Spelling Bee from Start. Choose Extend in Windows display settings before connecting students, then test the display and audio. For portable use, extract the entire ZIP and open `SpellingBee.exe`. To update, close the app and run the newer setup under the same account. Uninstall through Windows Settings → Apps. Local data remains available to that account.
+**For teachers once released** — run `SpellingBee-Setup.exe`, follow the prompts and open Spelling Bee from Start. Choose Extend in Windows display settings before connecting students, then test the display and audio. For portable use, extract `SpellingBee-Windows-x64.zip` and open `SpellingBee/SpellingBee.exe`. To update, close the app and run the newer setup under the same account. Uninstall through Windows Settings → Apps. Local data remains available to that account.
 
 ## Release checklist
 
