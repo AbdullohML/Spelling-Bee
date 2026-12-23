@@ -11,3 +11,9 @@ dependencies = ["PySide6==6.10.3"]
 [tool.pytest.ini_options]
 qt_api = "pyside6"
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+spelling_bee = ["resources/*.csv"]
+
+[tool.setuptools.packages.find]
+include = ["spelling_bee*"]

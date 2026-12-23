@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Sequence
 
 from PySide6.QtCore import QCoreApplication, QStandardPaths, Qt
-from PySide6.QtWidgets import QApplication, QLabel, QMainWindow
+from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox
+
+from .storage import Store
 
 APP_NAME = "SpellingBee"
 
@@ -40,6 +43,18 @@ def resource_path(*parts: str) -> Path:
     return Path(__file__).resolve().parent.joinpath("resources", *parts)
 
 
+def open_store(root: Path) -> Store:
+    """Initialize the profile and supply starter words only on first creation."""
+    from .seed import starter_words
+    store = Store(root)
+    try:
+        store.initialize(starter_words() if not store.path.exists() else ())
+    except Exception:
+        store.close()
+        raise
+    return store
+
+
 def create_window() -> QMainWindow:
     window = QMainWindow()
     window.setWindowTitle("Spelling Bee")
@@ -55,6 +70,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_identity()
     app = QApplication(list(argv) if argv is not None else sys.argv)
     configure_identity()
-    window = create_window()
+    from .audio import Speaker
+    from .ui.admin import AdminWindow
+
+    root = data_root()
+    try:
+        store = open_store(root)
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+        QMessageBox.critical(None, "Spelling Bee could not open", f"Profile: {root}\n\n{exc}")
+        return 1
+    app.aboutToQuit.connect(store.close)
+    speaker = Speaker(data_root=root)
+    window = AdminWindow(store, root, speaker)
     window.show()
     return app.exec()
