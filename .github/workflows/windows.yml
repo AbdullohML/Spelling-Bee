@@ -218,7 +218,13 @@ jobs:
             $uninstaller = Join-Path $installRoot 'unins000.exe'
             $remove = Start-Process $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -PassThru
             if (-not $remove.WaitForExit(120000)) { $remove.Kill($true); throw 'Uninstall timed out' }
-            if ($remove.ExitCode -ne 0 -or (Test-Path $installRoot)) { throw 'Silent uninstall did not remove the program files' }
+            if ($remove.ExitCode -ne 0) { throw "Silent uninstall returned $($remove.ExitCode)" }
+            for ($attempt = 0; $attempt -lt 15 -and (Test-Path $installRoot); $attempt++) { Start-Sleep -Seconds 1 }
+            $remainingFiles = @(Get-ChildItem $installRoot -File -Recurse -ErrorAction SilentlyContinue)
+            if ($remainingFiles.Count -gt 0) {
+              $paths = $remainingFiles.FullName -join ', '
+              throw "Silent uninstall left program files in place: $paths"
+            }
             if (-not (Test-Path (Join-Path $profile 'bee.sqlite3'))) { throw 'Uninstall removed the user profile' }
           } finally {
             Remove-Item Env:SPELLING_BEE_DATA_DIR -ErrorAction SilentlyContinue
