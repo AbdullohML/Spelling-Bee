@@ -62,18 +62,27 @@ def test_batch_rollback_and_invalid_seed(tmp_path):
 
 def test_migration_backup_and_newer_version(tmp_path):
     path = tmp_path / "bee.sqlite3"
-    with sqlite3.connect(path) as db:
+    db = sqlite3.connect(path)
+    try:
         db.execute("CREATE TABLE legacy_words(x INTEGER)")
+    finally:
+        db.close()
     with pytest.raises(StorageError):
         Store(tmp_path).initialize()
     path.unlink()
-    with sqlite3.connect(path) as db:
+    db = sqlite3.connect(path)
+    try:
         db.execute("PRAGMA user_version=0")
+    finally:
+        db.close()
     with Store(tmp_path) as store:
         store.initialize()
     assert (tmp_path / "bee.pre-v1.sqlite3").exists()
-    with sqlite3.connect(path) as db:
+    db = sqlite3.connect(path)
+    try:
         db.execute("PRAGMA user_version=99")
+    finally:
+        db.close()
     with pytest.raises(StorageError):
         Store(tmp_path).initialize()
 
