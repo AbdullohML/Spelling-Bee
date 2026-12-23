@@ -71,6 +71,12 @@ class Speaker(QObject):
         self.effect: QSoundEffect | None = None
         self._effect_factory = effect_factory
         self.process = QProcess(self)
+        self.process.started.connect(self._write_process_input)
+        self.process.finished.connect(self._process_finished)
+        self.process.errorOccurred.connect(self._process_error)
+        self._stopping_process = False
+        self._queued_process: tuple[Path, list[str], str] | None = None
+        self._stopped_output: Path | None = None
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(timeout_ms)
@@ -198,35 +204,31 @@ class Speaker(QObject):
         self._synthesize(text, rate)
 
     def _start_process(self, executable: Path, args: list[str], text: str) -> None:
-        if self.process.state() == QProcess.ProcessState.NotRunning:
-            self.process.deleteLater()
-        process = QProcess(self)
-        output = self._temp_wav
-        self.process = process
-        process.started.connect(lambda: self._write_process_input() if self.process is process else None)
-        def finished(code: int, status: QProcess.ExitStatus) -> None:
-            if self.process is process:
-                self._process_finished(code, status)
-                if self.process is process:
-                    self.process = QProcess(self)
-            elif output is not None:
-                try:
-                    output.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        process.finished.connect(finished)
-        def process_error(error: QProcess.ProcessError) -> None:
-            if self.process is process:
-                self._process_error(error)
-                if error == QProcess.ProcessError.FailedToStart:
-                    if self.process is process:
-                        self.process = QProcess(self)
-                    process.deleteLater()
-        process.errorOccurred.connect(process_error)
-        process.finished.connect(process.deleteLater)
+        if self._stopping_process or self.process.state() != QProcess.ProcessState.NotRunning:
+            self._queued_process = (executable, args, text)
+            self.timer.start()
+            return
         self._pending_text = text
-        process.start(str(executable), args)
+        self.process.start(str(executable), args)
         self.timer.start()
+
+    def _start_queued_process(self) -> None:
+        if self._stopping_process or self.process.state() != QProcess.ProcessState.NotRunning:
+            return
+        request = self._queued_process
+        self._queued_process = None
+        if request is not None and self._busy:
+            self._start_process(*request)
+
+    def _finish_stopped_process(self) -> None:
+        self._stopping_process = False
+        if self._stopped_output is not None:
+            try:
+                self._stopped_output.unlink(missing_ok=True)
+            except OSError:
+                pass
+            self._stopped_output = None
+        QTimer.singleShot(0, self._start_queued_process)
 
     def _synthesize_piper(self, text: str, rate: float) -> None:
         self._using_native = False
@@ -265,13 +267,16 @@ class Speaker(QObject):
         self._start_process(self.espeak, args, text)
 
     def _write_process_input(self) -> None:
-        if not self._busy:
+        if not self._busy or self._stopping_process:
             return
         self.process.write(self._pending_text.encode("utf-8"))
         self._pending_text = ""
         self.process.closeWriteChannel()
 
     def _process_finished(self, code: int, _status: QProcess.ExitStatus) -> None:
+        if self._stopping_process:
+            self._finish_stopped_process()
+            return
         if not self._busy:
             return
         self.timer.stop()
@@ -284,11 +289,23 @@ class Speaker(QObject):
             return
         self._play_effect(self._temp_wav)
 
-    def _process_error(self, _error: QProcess.ProcessError) -> None:
+    def _process_error(self, error: QProcess.ProcessError) -> None:
+        if self._stopping_process:
+            if error == QProcess.ProcessError.FailedToStart:
+                self._finish_stopped_process()
+            return
+        if error == QProcess.ProcessError.Crashed:
+            return  # The finished signal handles the failed process once.
         if self._busy and self.process.state() == QProcess.ProcessState.NotRunning:
             if self._using_piper:
                 self._cleanup()
-                self._synthesize(self._current_text, self._current_rate)
+                self.timer.stop()
+                self._using_piper = False
+                generation = self._generation
+                def fallback() -> None:
+                    if self._busy and self._generation == generation:
+                        self._synthesize(self._current_text, self._current_rate)
+                QTimer.singleShot(0, fallback)
                 return
             self._fail("Offline pronunciation engine failed")
 
@@ -306,7 +323,7 @@ class Speaker(QObject):
     def _timed_out(self) -> None:
         if self._busy:
             if self._using_piper:
-                self.process.kill()
+                self._cancel_process()
                 self._cleanup()
                 self._synthesize(self._current_text, self._current_rate)
                 return
@@ -319,8 +336,7 @@ class Speaker(QObject):
         self.timer.stop()
         self._using_native = False
         self._using_piper = False
-        if self.process.state() != QProcess.ProcessState.NotRunning:
-            self.process.kill()
+        self._cancel_process()
         if self.effect is not None:
             self.effect.stop()
         self._cleanup()
@@ -335,6 +351,14 @@ class Speaker(QObject):
                 pass
             self._temp_wav = None
 
+    def _cancel_process(self) -> None:
+        self._queued_process = None
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            if not self._stopping_process:
+                self._stopped_output = self._temp_wav
+                self._stopping_process = True
+                self.process.kill()
+
     def stop(self) -> None:
         self._generation += 1
         self.timer.stop()
@@ -344,10 +368,6 @@ class Speaker(QObject):
             self.effect.stop()
         if self.engine is not None:
             self.engine.stop()
-        if self.process.state() != QProcess.ProcessState.NotRunning:
-            self.process.kill()
-        else:
-            self.process.deleteLater()
-        self.process = QProcess(self)
+        self._cancel_process()
         self._cleanup()
         self._set_busy(False)

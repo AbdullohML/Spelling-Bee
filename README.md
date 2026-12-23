@@ -200,6 +200,8 @@ T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The
 
 **Verification, 2026-12-23** — The Ubuntu full suite passed 100 tests, including real Piper synthesis and replay; the user judged an `unpredictable` sample suitable. [Windows run 51346318833](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51346318833) passed on `a865be3`, including the staged neural runtime, frozen neural and eSpeak PCM, installer and artifact upload. The selected model matches the voice author's public-domain file by SHA-256. **Blocked:** the archived Piper build fetched phonemizer source from an unpinned branch; the exact corresponding source and full dependency redistribution audit remain unverified. T10's physical Windows and release checks also remain open.
 
+**Replay stability, 2026-12-23** — [Windows run 51367301073](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51367301073) intermittently aborted in the real Piper tests; the same crash was reproduced on Ubuntu during rapid replay. The audio service now reuses its Qt process and queues the latest request until cancellation finishes. Ubuntu passed 109 tests and five consecutive real-Piper regression runs (nine tests each). Windows verification of this fix is pending; the licensing blocker above remains open.
+
 ## Testing strategy
 
 Run focused tests during each change, then `python -m pytest -q` before handoff. Pure tests own rule correctness. SQLite tests use fresh on-disk databases, close/reopen and deliberate failures. Qt tests drive widgets and wait for signals with timeouts. CI exercises the actual frozen package. No test may touch a teacher's profile. Doubles, generated audio bytes and headless runs cannot verify audible speech or projector behavior.

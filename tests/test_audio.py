@@ -4,7 +4,7 @@ import os
 import wave
 from pathlib import Path
 import pytest
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from PySide6.QtCore import QProcess
 from PySide6.QtMultimedia import QSoundEffect
@@ -238,6 +238,50 @@ def test_piper_failure_falls_back_to_espeak(qtbot, tmp_path):
     speaker.stop()
 
 
+def test_replay_waits_for_cancelled_process_and_keeps_latest_request(qtbot, tmp_path):
+    speaker = Speaker(data_root=tmp_path, use_native=False)
+    process = speaker.process
+    state = [QProcess.ProcessState.Running]
+    starts = []
+    kills = []
+    process.state = lambda: state[0]
+    process.kill = lambda: kills.append(True)
+    process.start = lambda executable, args: starts.append((executable, args))
+    speaker._busy = True
+    speaker._cancel_process()
+    speaker._start_process(Path("first"), ["--first"], "first")
+    speaker._start_process(Path("second"), ["--second"], "second")
+    assert kills == [True] and not starts
+    state[0] = QProcess.ProcessState.NotRunning
+    speaker._process_finished(1, QProcess.ExitStatus.CrashExit)
+    qtbot.waitUntil(lambda: bool(starts), timeout=1000)
+    assert starts == [("second", ["--second"])]
+    assert speaker._pending_text == "second"
+    speaker.stop()
+
+
+def test_failed_piper_start_defers_fallback_and_ignores_cancelled_request(qtbot, tmp_path):
+    speaker = Speaker(data_root=tmp_path, use_native=False)
+    requests = []
+    speaker._synthesize = lambda text, rate: requests.append((text, rate))
+    speaker._busy = True
+    speaker._using_piper = True
+    speaker._current_text = "unpredictable"
+    speaker._current_rate = 0.1
+    speaker._process_error(QProcess.ProcessError.FailedToStart)
+    assert not requests
+    qtbot.waitUntil(lambda: bool(requests), timeout=1000)
+    assert requests == [("unpredictable", 0.1)]
+    speaker._using_piper = True
+    speaker._process_error(QProcess.ProcessError.FailedToStart)
+    speaker.stop()
+    timer = QTimer()
+    timer.setSingleShot(True)
+    with qtbot.waitSignal(timer.timeout, timeout=1000):
+        timer.start(0)
+    assert requests == [("unpredictable", 0.1)]
+
+
 @pytest.mark.skipif(not os.environ.get("PIPER_TEST_DIRECTORY"), reason="No staged Piper runtime")
 def test_real_piper_synthesizes_a_new_word_without_blocking(qtbot, tmp_path):
     runtime = Path(os.environ["PIPER_TEST_DIRECTORY"])
@@ -256,7 +300,8 @@ def test_real_piper_synthesizes_a_new_word_without_blocking(qtbot, tmp_path):
 
 
 @pytest.mark.skipif(not os.environ.get("PIPER_TEST_DIRECTORY"), reason="No staged Piper runtime")
-def test_real_piper_replay_cancels_previous_process(qtbot, tmp_path):
+@pytest.mark.parametrize("_attempt", range(8))
+def test_real_piper_replay_cancels_previous_process(qtbot, tmp_path, _attempt):
     runtime = Path(os.environ["PIPER_TEST_DIRECTORY"])
     executable = runtime / ("piper.exe" if os.name == "nt" else "piper")
     speaker = Speaker(data_root=tmp_path, use_native=False, piper=executable,
@@ -267,7 +312,7 @@ def test_real_piper_replay_cancels_previous_process(qtbot, tmp_path):
     speaker.play("replacement")
     old_process = speaker.process
     speaker.play("unpredictable")
-    assert speaker.process is not old_process
+    assert speaker.process is old_process
     qtbot.waitUntil(lambda: speaker.effect is not None or bool(errors), timeout=65000)
     assert not errors
     assert valid_pcm_wave(Path(speaker.effect.source.toLocalFile()))
