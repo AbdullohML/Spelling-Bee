@@ -30,4 +30,11 @@ jobs:
         run: |
           python -c "import sys, PySide6, pytest; from PySide6 import QtWidgets, QtMultimedia; from PySide6.QtTextToSpeech import QTextToSpeech; print(sys.version); print(PySide6.__version__, pytest.__version__); print(QTextToSpeech.availableEngines())"
       - name: Run tests
-        run: python -m pytest -q
+        shell: pwsh
+        run: |
+          $testOutput = python -m pytest -q 2>&1
+          $testOutput | ForEach-Object { Write-Output $_ }
+          if ($LASTEXITCODE -ne 0) {
+            $testOutput | Where-Object { $_ -match '^(FAILED|ERROR|E\s|_{3,}|=+|short test summary)' } | ForEach-Object { Write-Output "::error::$_" }
+            exit 1
+          }

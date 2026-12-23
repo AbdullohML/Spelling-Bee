@@ -361,7 +361,8 @@ class Store:
     def refill_session(self, draft: WordDraft, expected_revision: int, session_id: str) -> SavedSession:
         """Insert a shortage word and advance its session in one transaction."""
         db = self._db()
-        with db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
             current = self.load_open()
             if current is None or current.id != session_id or current.revision != expected_revision:
                 raise StorageError("Competition changed elsewhere; reload before retrying")
@@ -370,4 +371,8 @@ class Store:
             payload = _encode(candidate)
             db.execute("UPDATE sessions SET revision=revision+1,status=?,payload_json=?,updated_utc=? WHERE id=?",
                        (candidate.status.value, payload, _utc_now(), session_id))
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
         return SavedSession(session_id, expected_revision + 1, candidate)
