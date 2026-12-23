@@ -104,7 +104,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T08 | Live windows and results | T07 | P0 | 2–3 h | DONE |
 | T09 | Windows bundle and installer | T08 | P1 | 1–2 h | DONE |
 | T10 | Release verification | T09 | P1 | 2–4 h | BLOCKED |
-| T11 | Natural offline pronunciation | T04, T09 | P1 | 4–8 h | IN PROGRESS |
+| T11 | Natural offline pronunciation | T04, T09 | P1 | 4–8 h | BLOCKED |
 
 Budget **15–26 focused hours**. Aim for a working competition within two focused days. Editorial review, packaging fixes and Windows hardware checks may extend release. T04 can start directly after T01 to surface audio risks early. Do not shorten the release checklist to meet an estimate.
 
@@ -195,6 +195,8 @@ T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The
 - **Build** CPU neural speech with selectable English voices and previews, bundled model and runtime on Windows, Ubuntu support, and eSpeak NG as emergency fallback. Preserve WAV overrides, speed, replay and responsive asynchronous speech.
 - **Test** voice selection, persistence, preview, fallback, speed, replay, cancellation and failure paths; run real synthesis of new words offline on Ubuntu and in the frozen Windows installer. Review model and engine redistribution terms and retain corresponding source and notices.
 - **Accept** when relevant tests pass, a clean Windows CI run produces and tests the installer with its bundled neural voice and fallback, model/runtime licenses are accounted for, and a human verifies pronunciation quality. T10 must assess the updated artifacts before release.
+
+**Verification, 2026-12-23** — The Ubuntu full suite passed 100 tests, including real Piper synthesis and replay; the user judged an `unpredictable` sample suitable. [Windows run 51346318833](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51346318833) passed on `a865be3`, including the staged neural runtime, frozen neural and eSpeak PCM, installer and artifact upload. The selected model matches the voice author's public-domain file by SHA-256. **Blocked:** the archived Piper build fetched phonemizer source from an unpinned branch; the exact corresponding source and full dependency redistribution audit remain unverified. T10's physical Windows and release checks also remain open.
 
 ## Testing strategy
 
