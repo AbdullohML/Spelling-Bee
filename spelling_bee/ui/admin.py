@@ -275,6 +275,9 @@ class ImportPreviewDialog(QDialog):
 class AdminWindow(QMainWindow):
     """Searchable local word catalog and teacher editing actions."""
 
+    csvPreviewed = Signal(bool)
+    csvImportCompleted = Signal(int)
+
     def __init__(self, store: Store, data_root: Path, speaker: Speaker | None = None,
                  parent: QWidget | None = None):
         super().__init__(parent)
@@ -413,7 +416,9 @@ class AdminWindow(QMainWindow):
     def _csv_preview(self, report: ImportReport, levels: tuple[Level, ...]) -> None:
         self._set_import_busy(False)
         dialog = ImportPreviewDialog(report, levels, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        self.csvPreviewed.emit(report.valid and accepted)
+        if not accepted:
             self.status.setText("CSV import cancelled.")
             return
         if not report.valid or not report.drafts:
@@ -451,6 +456,7 @@ class AdminWindow(QMainWindow):
         self._set_import_busy(False)
         self.status.setText(f"Imported {count} words.")
         self.refresh()
+        self.csvImportCompleted.emit(count)
 
     def _csv_failed(self, message: str) -> None:
         self._set_import_busy(False)

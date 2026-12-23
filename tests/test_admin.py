@@ -153,8 +153,9 @@ def test_csv_preview_errors_prevent_import_and_round_trip(qtbot, catalog, tmp_pa
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args: (str(good), ""))
     monkeypatch.setattr(ImportPreviewDialog, "exec", lambda _self: QDialog.DialogCode.Accepted)
     before = len(store.list_words())
-    window.import_words()
-    qtbot.waitUntil(lambda: window.status.text() == "Imported 1 words.", timeout=5000)
+    with qtbot.waitSignal(window.csvImportCompleted, timeout=5000) as completion:
+        window.import_words()
+    assert completion.args == [1]
     assert len(store.list_words()) == before + 1
     assert store.list_words("puzz")[0].english == "puzzle"
 
@@ -164,8 +165,9 @@ def test_csv_preview_errors_prevent_import_and_round_trip(qtbot, catalog, tmp_pa
                    "apple,Easy,A fruit,яблоко,Яблоко лежит на столе.\n", encoding="utf-8")
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args: (str(bad), ""))
     before = len(store.list_words())
-    window.import_words()
-    qtbot.waitUntil(lambda: window.status.text() == "CSV contains errors or no rows; no words imported.", timeout=5000)
+    with qtbot.waitSignal(window.csvPreviewed, timeout=5000) as preview:
+        window.import_words()
+    assert preview.args == [False]
     assert len(store.list_words()) == before
     report = read_csv(bad, store.level_names(), {word.english.casefold() for word in store.list_words()})
     dialog = ImportPreviewDialog(report, store.list_levels())
