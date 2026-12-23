@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import PySide6
 
-root = Path(SPECPATH).resolve().parent.parent
+root = Path(SPECPATH).resolve().parent
 espeak_root = Path(os.environ["ESPEAK_DIRECTORY"]).resolve()
 espeak_source = Path(os.environ["ESPEAK_SOURCE_DIRECTORY"]).resolve()
 package = Path("spelling_bee/resources/native/espeak-ng")
