@@ -34,8 +34,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("Settings")
         self.setMinimumWidth(460)
         self._settings = store.load_settings()
-        self._original_voice = (speaker.engine.voice().name()
-                                if speaker.engine is not None else "Auto")
+        self._original_voice = speaker.selected_voice
         layout = QVBoxLayout(self)
         form = QFormLayout()
 
@@ -43,6 +42,9 @@ class SettingsDialog(QDialog):
         self.voice.setObjectName("preferredVoice")
         self.voice.addItem("Auto (recommended)", "Auto")
         self._voice_names = {"Auto"}
+        for name in speaker.neural_voices():
+            self.voice.addItem(name, name)
+            self._voice_names.add(name)
         for voice in speaker.voices():
             if voice.locale().name().lower().startswith("en") and voice.name() not in self._voice_names:
                 self.voice.addItem(f"{voice.name()} ({voice.locale().name()})", voice.name())
@@ -97,7 +99,7 @@ class SettingsDialog(QDialog):
         self.status.setObjectName("settingsStatus")
         self.status.setWordWrap(True)
         notices = []
-        if not speaker.voices():
+        if not speaker.voices() and not speaker.neural_voices():
             notices.append("No installed local English voice is available; Auto uses offline eSpeak NG when bundled.")
         if missing_voice:
             notices.append("The saved voice is unavailable; Auto will be used.")

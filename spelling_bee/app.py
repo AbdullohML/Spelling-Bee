@@ -100,8 +100,10 @@ def self_test() -> int:
 
         csv_path = resource_path("words.csv")
         espeak = resource_path("native", "espeak-ng", "espeak-ng.exe")
-        if not csv_path.is_file() or not espeak.is_file():
-            raise RuntimeError("Bundled starter words or eSpeak NG executable is missing")
+        piper = resource_path("native", "piper", "piper.exe")
+        model = resource_path("native", "piper", "en_US-ljspeech-high.onnx")
+        if not all(path.is_file() for path in (csv_path, espeak, piper, model)):
+            raise RuntimeError("Bundled starter words or offline speech assets are missing")
         with tempfile.TemporaryDirectory(prefix="spelling-bee-self-test-") as temporary:
             root = Path(temporary)
             store = Store(root)
@@ -138,9 +140,21 @@ def self_test() -> int:
             with wave.open(str(output), "rb") as audio:
                 if audio.getnframes() < 1 or audio.getframerate() < 8000 or audio.getcomptype() != "NONE":
                     raise RuntimeError("Bundled offline speech did not create valid PCM")
+            neural_output = root / "neural-probe.wav"
+            result = subprocess.run(
+                [str(piper), "--model", str(model), "--output_file", str(neural_output),
+                 "--espeak_data", str(piper.parent / "espeak-ng-data")],
+                input=b"unpredictable\n", capture_output=True, timeout=60, check=False,
+            )
+            if result.returncode != 0 or not neural_output.is_file():
+                detail = result.stderr.decode("utf-8", errors="replace")[-2000:]
+                raise RuntimeError(f"Bundled neural speech failed: {detail}")
+            with wave.open(str(neural_output), "rb") as audio:
+                if audio.getnframes() < 1 or audio.getframerate() < 8000 or audio.getcomptype() != "NONE":
+                    raise RuntimeError("Bundled neural speech did not create valid PCM")
         engines = QTextToSpeech.availableEngines()
         _self_test_log(f"Qt speech engines: {engines}")
-        _self_test_log("Packaged resources, temporary profile, preferences, Qt and offline PCM passed.")
+        _self_test_log("Packaged resources, temporary profile, preferences, Qt, neural and offline PCM passed.")
         app.quit()
         return 0
     except Exception as exc:

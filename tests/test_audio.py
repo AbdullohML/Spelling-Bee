@@ -1,5 +1,6 @@
 """Audio service behavior without requiring classroom audio hardware."""
 
+import os
 import wave
 from pathlib import Path
 import pytest
@@ -9,7 +10,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtTextToSpeech import QTextToSpeech
 
-from spelling_bee.audio import Speaker, resolve_override, store_override, valid_pcm_wave
+from spelling_bee.audio import PIPER_VOICE, Speaker, resolve_override, store_override, valid_pcm_wave
 from spelling_bee.audio_probe import main as probe_main
 
 
@@ -119,13 +120,12 @@ def test_stop_cancels_process_and_clears_busy(qtbot, tmp_path):
     fake = tmp_path / "fake.exe"
     fake.touch()
     speaker = Speaker(data_root=tmp_path, espeak=fake, use_native=False)
-    speaker.process.start = lambda *_args: None
-    speaker.process.waitForStarted = lambda *_args: True
-    speaker.process.state = lambda: QProcess.ProcessState.Running
+    speaker._start_process = lambda *_args: None
     killed = []
-    speaker.process.kill = lambda: killed.append(True)
     speaker.play("word")
     assert speaker.is_busy
+    speaker.process.state = lambda: QProcess.ProcessState.Running
+    speaker.process.kill = lambda: killed.append(True)
     speaker.stop()
     assert killed and not speaker.is_busy
 
@@ -204,3 +204,71 @@ def test_stale_process_completion_is_ignored(qtbot, tmp_path):
     speaker = Speaker(data_root=tmp_path, use_native=False, espeak=None, effect_factory=FakeEffect)
     speaker._process_finished(0, QProcess.ExitStatus.NormalExit)
     assert speaker.effect is None and not speaker.is_busy
+
+
+def test_piper_is_preferred_for_auto_and_receives_speed_and_new_words(qtbot, tmp_path):
+    executable = tmp_path / "piper"
+    model = tmp_path / "voice.onnx"
+    for file in (executable, model, Path(str(model) + ".json")):
+        file.touch()
+    engine = FakeEngine()
+    speaker = Speaker(data_root=tmp_path, engine=engine, piper=executable, piper_model=model)
+    requests = []
+    speaker._start_process = lambda exe, args, text: requests.append((exe, args, text))
+    speaker.play("unpredictable", rate=0.25)
+    assert requests[0][0] == executable and requests[0][2] == "unpredictable"
+    assert float(requests[0][1][requests[0][1].index("--length_scale") + 1]) == 0.8
+    assert not engine.words
+    assert speaker.set_voice(PIPER_VOICE)
+    speaker.stop()
+
+
+def test_piper_failure_falls_back_to_espeak(qtbot, tmp_path):
+    executable = tmp_path / "piper"
+    model = tmp_path / "voice.onnx"
+    fallback = tmp_path / "espeak"
+    for file in (executable, model, fallback, Path(str(model) + ".json")):
+        file.touch()
+    speaker = Speaker(data_root=tmp_path, use_native=False, espeak=fallback, piper=executable, piper_model=model)
+    requests = []
+    speaker._start_process = lambda exe, args, text: requests.append((exe, text))
+    speaker.play("newword")
+    speaker._process_finished(1, QProcess.ExitStatus.NormalExit)
+    assert requests == [(executable, "newword"), (fallback, "newword")]
+    speaker.stop()
+
+
+@pytest.mark.skipif(not os.environ.get("PIPER_TEST_DIRECTORY"), reason="No staged Piper runtime")
+def test_real_piper_synthesizes_a_new_word_without_blocking(qtbot, tmp_path):
+    runtime = Path(os.environ["PIPER_TEST_DIRECTORY"])
+    executable = runtime / ("piper.exe" if os.name == "nt" else "piper")
+    model = runtime / "en_US-ljspeech-high.onnx"
+    speaker = Speaker(data_root=tmp_path, use_native=False, piper=executable,
+                      piper_model=model, effect_factory=FakeEffect, timeout_ms=60000)
+    errors = []
+    speaker.error.connect(errors.append)
+    speaker.play("unpredictable")
+    assert speaker.is_busy
+    qtbot.waitUntil(lambda: speaker.effect is not None or bool(errors), timeout=65000)
+    assert not errors
+    assert valid_pcm_wave(Path(speaker.effect.source.toLocalFile()))
+    speaker.stop()
+
+
+@pytest.mark.skipif(not os.environ.get("PIPER_TEST_DIRECTORY"), reason="No staged Piper runtime")
+def test_real_piper_replay_cancels_previous_process(qtbot, tmp_path):
+    runtime = Path(os.environ["PIPER_TEST_DIRECTORY"])
+    executable = runtime / ("piper.exe" if os.name == "nt" else "piper")
+    speaker = Speaker(data_root=tmp_path, use_native=False, piper=executable,
+                      piper_model=runtime / "en_US-ljspeech-high.onnx",
+                      effect_factory=FakeEffect, timeout_ms=60000)
+    errors = []
+    speaker.error.connect(errors.append)
+    speaker.play("replacement")
+    old_process = speaker.process
+    speaker.play("unpredictable")
+    assert speaker.process is not old_process
+    qtbot.waitUntil(lambda: speaker.effect is not None or bool(errors), timeout=65000)
+    assert not errors
+    assert valid_pcm_wave(Path(speaker.effect.source.toLocalFile()))
+    speaker.stop()

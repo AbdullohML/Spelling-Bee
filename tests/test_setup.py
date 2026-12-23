@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QRect, Signal, Qt
 from PySide6.QtWidgets import QDialog, QMessageBox
 
-from spelling_bee.audio import Speaker
+from spelling_bee.audio import PIPER_VOICE, Speaker
 from spelling_bee.controller import SessionController
 from spelling_bee.models import Config, Player
 from spelling_bee.storage import Store
@@ -31,6 +31,13 @@ class FakeSpeaker(QObject):
 
     def voices(self):
         return ()
+
+    def neural_voices(self):
+        return ()
+
+    @property
+    def selected_voice(self):
+        return self.voice
 
     def set_voice(self, name):
         if name != "Auto":
@@ -194,6 +201,28 @@ def test_settings_lists_only_local_english_voices_and_persists_selection(qtbot, 
     dialog._save()
     assert engine.voice().name() == "Local English"
     assert store.load_settings()["voice"] == "Local English"
+    speaker.stop()
+    store.close()
+
+
+def test_settings_previews_and_saves_neural_voice(qtbot, tmp_path):
+    store = seed_store(tmp_path)
+    piper = tmp_path / "piper"
+    model = tmp_path / "voice.onnx"
+    for file in (piper, model, Path(str(model) + ".json")):
+        file.touch()
+    speaker = Speaker(data_root=tmp_path, use_native=False, piper=piper, piper_model=model)
+    played = []
+    speaker.play = lambda text, **kwargs: played.append((text, kwargs))
+    dialog = SettingsDialog(store, speaker, screens=())
+    qtbot.addWidget(dialog)
+    dialog.voice.setCurrentIndex(dialog.voice.findData(PIPER_VOICE))
+    dialog.rate.setValue(15)
+    dialog._test_voice()
+    assert speaker.selected_voice == PIPER_VOICE
+    assert played == [("Spelling Bee", {"rate": 0.15})]
+    dialog._save()
+    assert store.load_settings()["voice"] == PIPER_VOICE
     speaker.stop()
     store.close()
 

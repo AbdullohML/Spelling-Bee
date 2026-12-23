@@ -1,0 +1,7 @@
+# Piper offline speech notices
+
+The application uses the unmodified Piper 2023.11.14-2 native executable and its packaged dependencies. Piper and piper-phonemize are MIT licensed; see [Piper license](https://github.com/rhasspy/piper/blob/2023.11.14-2/LICENSE.md) and [piper-phonemize license](https://github.com/rhasspy/piper-phonemize/blob/master/LICENSE.md). The Piper distribution also includes eSpeak NG and ONNX Runtime; consult their respective GPL-3.0-or-later and MIT licenses and upstream notices. eSpeak NG source and COPYING are supplied with the artifacts; the exact provenance and corresponding source for the eSpeak NG version inside Piper must be verified before distribution.
+
+The `en_US-ljspeech-high` voice was trained by Bryce Beattie from scratch on the public-domain LJ Speech dataset, as stated in its [model card](https://huggingface.co/rhasspy/piper-voices/blob/217ddc79818708b078d0d14a8fae9608b9d77141/en/en_US/ljspeech/high/MODEL_CARD). The [Piper project](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md) does not grant rights over voice models; the rights and provenance of the selected model must be independently reviewed before release. The pinned source model and config are identified by URL and SHA-256 in `native-assets.json`.
+
+Piper source: https://github.com/rhasspy/piper/tree/2023.11.14-2. Piper phonemizer source: https://github.com/rhasspy/piper-phonemize. ONNX Runtime source and license: https://github.com/microsoft/onnxruntime. This notice is not a completed redistribution audit.

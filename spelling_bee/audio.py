@@ -1,7 +1,8 @@
-"""Nonblocking local pronunciation using Qt voices, WAV overrides, and eSpeak NG."""
+"""Nonblocking local pronunciation using neural, native and fallback voices."""
 
 from __future__ import annotations
 
+import os
 import shutil
 import wave
 from pathlib import Path
@@ -10,6 +11,8 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, QProcess, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtTextToSpeech import QTextToSpeech, QVoice
+
+PIPER_VOICE = "Piper: American English (LJSpeech)"
 
 
 def valid_pcm_wave(path: Path) -> bool:
@@ -54,23 +57,26 @@ class Speaker(QObject):
     def __init__(self, *, data_root: Path, engine: QTextToSpeech | None = None,
                  espeak: Path | None = None, parent: QObject | None = None,
                  timeout_ms: int = 15000, use_native: bool = True,
-                 effect_factory=QSoundEffect, voice: str = "Auto", rate: float = 0.0):
+                 effect_factory=QSoundEffect, voice: str = "Auto", rate: float = 0.0,
+                 piper: Path | None = None, piper_model: Path | None = None):
         super().__init__(parent)
         self.data_root = Path(data_root)
         self.data_root.mkdir(parents=True, exist_ok=True)
         self.engine = engine if engine is not None else self._english_engine(voice) if use_native else None
         self.espeak = Path(espeak) if espeak else self._find_espeak()
+        native = Path(os.environ.get("SPELLING_BEE_PIPER_DIR", Path(__file__).resolve().parent / "resources" / "native" / "piper"))
+        self.piper = Path(piper) if piper else native / ("piper.exe" if __import__("os").name == "nt" else "piper")
+        self.piper_model = Path(piper_model) if piper_model else native / "en_US-ljspeech-high.onnx"
+        self._selected_voice = voice
         self.effect: QSoundEffect | None = None
         self._effect_factory = effect_factory
         self.process = QProcess(self)
-        self.process.started.connect(self._write_process_input)
-        self.process.finished.connect(self._process_finished)
-        self.process.errorOccurred.connect(self._process_error)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(timeout_ms)
         self.timer.timeout.connect(self._timed_out)
         self._using_native = False
+        self._using_piper = False
         if self.engine is not None:
             self.engine.errorOccurred.connect(self._native_error)
             self.engine.stateChanged.connect(self._native_state)
@@ -115,8 +121,21 @@ class Speaker(QObject):
     def voices(self) -> tuple[QVoice, ...]:
         return tuple(self.engine.availableVoices()) if self.engine is not None else ()
 
+    def neural_voices(self) -> tuple[str, ...]:
+        config = Path(str(self.piper_model) + ".json")
+        return (PIPER_VOICE,) if self.piper.is_file() and self.piper_model.is_file() and config.is_file() else ()
+
+    @property
+    def selected_voice(self) -> str:
+        return self._selected_voice
+
     def set_voice(self, name: str) -> bool:
-        """Select an installed English voice, falling back to Auto when requested."""
+        """Select a bundled neural or installed English voice."""
+        if name in self.neural_voices():
+            self._selected_voice = name
+            return True
+        if name == "Auto":
+            self._selected_voice = name
         if self.engine is None:
             return name == "Auto"
         voices = [voice for voice in self.engine.availableVoices()
@@ -130,6 +149,7 @@ class Speaker(QObject):
         if selected is None:
             return name == "Auto" and not voices
         self.engine.setVoice(selected)
+        self._selected_voice = name
         return True
 
     def _set_busy(self, value: bool) -> None:
@@ -165,6 +185,9 @@ class Speaker(QObject):
 
     def _try_native_or_fallback(self, text: str, rate: float) -> None:
         self._current_text, self._current_rate = text, rate
+        if self.neural_voices() and self._selected_voice in ("Auto", PIPER_VOICE):
+            self._synthesize_piper(text, rate)
+            return
         if self.engine is not None:
             self._using_native = True
             self.engine.setRate(max(-0.35, min(0.25, float(rate))))
@@ -173,6 +196,45 @@ class Speaker(QObject):
             self.timer.start()
             return
         self._synthesize(text, rate)
+
+    def _start_process(self, executable: Path, args: list[str], text: str) -> None:
+        if self.process.state() == QProcess.ProcessState.NotRunning:
+            self.process.deleteLater()
+        process = QProcess(self)
+        output = self._temp_wav
+        self.process = process
+        process.started.connect(lambda: self._write_process_input() if self.process is process else None)
+        def finished(code: int, status: QProcess.ExitStatus) -> None:
+            if self.process is process:
+                self._process_finished(code, status)
+                if self.process is process:
+                    self.process = QProcess(self)
+            elif output is not None:
+                try:
+                    output.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        process.finished.connect(finished)
+        def process_error(error: QProcess.ProcessError) -> None:
+            if self.process is process:
+                self._process_error(error)
+                if error == QProcess.ProcessError.FailedToStart:
+                    if self.process is process:
+                        self.process = QProcess(self)
+                    process.deleteLater()
+        process.errorOccurred.connect(process_error)
+        process.finished.connect(process.deleteLater)
+        self._pending_text = text
+        process.start(str(executable), args)
+        self.timer.start()
+
+    def _synthesize_piper(self, text: str, rate: float) -> None:
+        self._using_native = False
+        self._using_piper = True
+        self._temp_wav = self.data_root / f"speech-{uuid4().hex}.wav"
+        length = 1.0 / (1.0 + max(-0.35, min(0.25, float(rate))))
+        self._start_process(self.piper, ["--model", str(self.piper_model), "--output_file", str(self._temp_wav),
+                                          "--length_scale", str(length), "--espeak_data", str(self.piper.parent / "espeak-ng-data")], text)
 
     def _native_error(self, *_args: object) -> None:
         if not self._busy:
@@ -192,16 +254,15 @@ class Speaker(QObject):
 
     def _synthesize(self, text: str, rate: float) -> None:
         self._using_native = False
+        self._using_piper = False
         if self.espeak is None or not self.espeak.is_file():
             self._fail("No offline English voice or eSpeak NG fallback is available")
             return
-        output = self.data_root / f"speech-{self._generation}.wav"
+        output = self.data_root / f"speech-{uuid4().hex}.wav"
         self._temp_wav = output
         speed = round(175 + max(-0.35, min(0.25, rate)) * 120)
         args = ["--path=" + str(self.espeak.parent), "-v", "en-us", "-s", str(speed), "--stdin", "-w", str(output)]
-        self._pending_text = text
-        self.process.start(str(self.espeak), args)
-        self.timer.start()
+        self._start_process(self.espeak, args, text)
 
     def _write_process_input(self) -> None:
         if not self._busy:
@@ -215,12 +276,20 @@ class Speaker(QObject):
             return
         self.timer.stop()
         if code != 0 or self._temp_wav is None or not valid_pcm_wave(self._temp_wav):
+            if self._using_piper:
+                self._cleanup()
+                self._synthesize(self._current_text, self._current_rate)
+                return
             self._fail("Offline pronunciation could not create valid audio")
             return
         self._play_effect(self._temp_wav)
 
     def _process_error(self, _error: QProcess.ProcessError) -> None:
         if self._busy and self.process.state() == QProcess.ProcessState.NotRunning:
+            if self._using_piper:
+                self._cleanup()
+                self._synthesize(self._current_text, self._current_rate)
+                return
             self._fail("Offline pronunciation engine failed")
 
     def _effect_status(self) -> None:
@@ -236,6 +305,11 @@ class Speaker(QObject):
 
     def _timed_out(self) -> None:
         if self._busy:
+            if self._using_piper:
+                self.process.kill()
+                self._cleanup()
+                self._synthesize(self._current_text, self._current_rate)
+                return
             self.process.kill()
             if self.effect is not None:
                 self.effect.stop()
@@ -244,6 +318,7 @@ class Speaker(QObject):
     def _fail(self, message: str) -> None:
         self.timer.stop()
         self._using_native = False
+        self._using_piper = False
         if self.process.state() != QProcess.ProcessState.NotRunning:
             self.process.kill()
         if self.effect is not None:
@@ -254,18 +329,25 @@ class Speaker(QObject):
 
     def _cleanup(self) -> None:
         if self._temp_wav is not None:
-            self._temp_wav.unlink(missing_ok=True)
+            try:
+                self._temp_wav.unlink(missing_ok=True)
+            except OSError:
+                pass
             self._temp_wav = None
 
     def stop(self) -> None:
         self._generation += 1
         self.timer.stop()
         self._using_native = False
+        self._using_piper = False
         if self.effect is not None:
             self.effect.stop()
         if self.engine is not None:
             self.engine.stop()
         if self.process.state() != QProcess.ProcessState.NotRunning:
             self.process.kill()
+        else:
+            self.process.deleteLater()
+        self.process = QProcess(self)
         self._cleanup()
         self._set_busy(False)

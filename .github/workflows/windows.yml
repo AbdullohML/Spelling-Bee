@@ -112,6 +112,16 @@ jobs:
             Write-Output "::error::T09 build asset preparation failed: $($_.Exception.Message)"
             exit 1
           }
+      - name: Fetch and verify Piper and English voice
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python packaging/prepare_piper.py
+          if ($LASTEXITCODE -ne 0) { throw "Piper staging returned $LASTEXITCODE" }
+          "PIPER_DIRECTORY=$env:GITHUB_WORKSPACE\build\piper" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $env:PIPER_TEST_DIRECTORY = Join-Path $env:GITHUB_WORKSPACE 'build/piper'
+          python -m pytest -q tests/test_audio.py -k real_piper
+          if ($LASTEXITCODE -ne 0) { throw "Piper integration test returned $LASTEXITCODE" }
       - name: Freeze and probe standalone application
         shell: pwsh
         run: |
@@ -240,6 +250,10 @@ jobs:
             'packaging/THIRD-PARTY-NOTICES.md',
             'dist/SpellingBee/_internal/licenses/THIRD-PARTY-NOTICES.md',
             'dist/SpellingBee/_internal/licenses/ESPEAK-NG-NOTICE.md',
+            'dist/SpellingBee/_internal/licenses/PIPER-NOTICE.md',
+            'dist/SpellingBee/_internal/licenses/PIPER-LICENSE.txt',
+            'dist/SpellingBee/_internal/licenses/PIPER-PHONEMIZE-LICENSE.txt',
+            'dist/SpellingBee/_internal/licenses/ONNXRUNTIME-LICENSE.txt',
             'dist/SpellingBee/_internal/licenses/eSpeak-NG/COPYING'
           )
           foreach ($file in $required) { if (-not (Test-Path $file)) { throw "Required output missing: $file" } }
@@ -257,4 +271,8 @@ jobs:
             build/espeak-ng-source.tar.gz
             packaging/THIRD-PARTY-NOTICES.md
             packaging/ESPEAK-NG-NOTICE.md
+            packaging/PIPER-NOTICE.md
+            packaging/PIPER-LICENSE.txt
+            packaging/PIPER-PHONEMIZE-LICENSE.txt
+            packaging/ONNXRUNTIME-LICENSE.txt
             packaging/native-assets.json

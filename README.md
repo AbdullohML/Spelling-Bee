@@ -84,6 +84,8 @@ For headless tests use `QT_QPA_PLATFORM=offscreen python -m pytest -q`. Use temp
 
 On this Ubuntu host, the Conda interpreter's Brotli library conflicts with the system one when importing Qt speech. For the isolated 3.13 environment, prepend `LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1` to local test or launch commands. This is a development-host workaround. Windows builds do not use it.
 
+For the T11 neural voice on Ubuntu x64, stage the pinned runtime and voice once with `.venv/bin/python packaging/prepare_piper.py`. Run with `SPELLING_BEE_PIPER_DIR="$PWD/build/piper" LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1 .venv/bin/python -m spelling_bee`. Staging requires internet; speech itself runs offline. The Windows build bundles the runtime and model.
+
 ## Implementation queue
 
 Assign a single ready row per session. Effort means focused engineering hours, excluding downloads, CI queues and arranging reviewers or hardware. All rows are required. P0 identifies early integration risks and core functionality. P1 completes distribution and verification.
@@ -102,6 +104,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T08 | Live windows and results | T07 | P0 | 2–3 h | DONE |
 | T09 | Windows bundle and installer | T08 | P1 | 1–2 h | DONE |
 | T10 | Release verification | T09 | P1 | 2–4 h | BLOCKED |
+| T11 | Natural offline pronunciation | T04, T09 | P1 | 4–8 h | IN PROGRESS |
 
 Budget **15–26 focused hours**. Aim for a working competition within two focused days. Editorial review, packaging fixes and Windows hardware checks may extend release. T04 can start directly after T01 to surface audio risks early. Do not shorten the release checklist to meet an estimate.
 
@@ -186,6 +189,12 @@ T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The
 - **Accept** only after all required checks pass, including editorial, licensing, offline audio and both Windows versions. Record missing hardware or access as a blocker.
 
 **Blocked, 2026-12-23** — The Ubuntu suite passed 95 tests and `pip check`. The exact T09 CI artifact and hosted Windows results are identified in [the release check](docs/RELEASE-CHECK.md). Clean offline Windows 10 and 11 systems, classroom audio and projection, editorial records and the redistribution audit still require verification. The artifact download also timed out; its individual files and hashes remain unchecked locally.
+
+### T11 · Natural offline pronunciation
+
+- **Build** CPU neural speech with selectable English voices and previews, bundled model and runtime on Windows, Ubuntu support, and eSpeak NG as emergency fallback. Preserve WAV overrides, speed, replay and responsive asynchronous speech.
+- **Test** voice selection, persistence, preview, fallback, speed, replay, cancellation and failure paths; run real synthesis of new words offline on Ubuntu and in the frozen Windows installer. Review model and engine redistribution terms and retain corresponding source and notices.
+- **Accept** when relevant tests pass, a clean Windows CI run produces and tests the installer with its bundled neural voice and fallback, model/runtime licenses are accounted for, and a human verifies pronunciation quality. T10 must assess the updated artifacts before release.
 
 ## Testing strategy
 
