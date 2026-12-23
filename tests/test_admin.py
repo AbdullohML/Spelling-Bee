@@ -177,11 +177,17 @@ def test_csv_preview_errors_prevent_import_and_round_trip(qtbot, catalog, tmp_pa
     window.export_words()
     report = read_csv(export, store.level_names())
     assert report.valid
+    expected = [(word.english, word.level_id, word.definition_en, word.translation_ru, word.example_ru)
+                for word in store.list_words()]
     assert [(draft.english, draft.level_id, draft.definition_en, draft.translation_ru, draft.example_ru)
-            for draft in report.drafts] == [
+            for draft in report.drafts] == expected
+    with Store(tmp_path / "round-trip-profile") as restored:
+        restored.initialize()
+        imported = restored.insert_batch(report.drafts)
+        assert [(word.english, word.level_id, word.definition_en, word.translation_ru, word.example_ru)
+                for word in imported] == [
                 (word.english, word.level_id, word.definition_en, word.translation_ru, word.example_ru)
-                for word in store.list_words()
-            ]
+                for word in store.list_words()]
     window.close()
 
 
