@@ -99,7 +99,7 @@ Assign a single ready row per session. Effort means focused engineering hours, e
 | T05 | Starter pack and administration | T03, T04 | P0 | 2–3 h | DONE |
 | T06 | Session controller and recovery | T03, T04 | P0 | 1–2 h | DONE |
 | T07 | Home, settings and setup | T05, T06 | P0 | 1–2 h | DONE |
-| T08 | Live windows and results | T07 | P0 | 2–3 h | IN PROGRESS |
+| T08 | Live windows and results | T07 | P0 | 2–3 h | DONE |
 | T09 | Windows bundle and installer | T08 | P1 | 1–2 h | NOT STARTED |
 | T10 | Release verification | T09 | P1 | 2–4 h | NOT STARTED |
 
@@ -168,6 +168,8 @@ T04 uses Qt's installed English voice when available, then eSpeak NG 1.52.0. The
 - **Build** `ui/live.py`, `ui/judge.py`, `ui/student.py`, `ui/results.py` and connect T07's entry point. Complete placement, fullscreen, keyboard controls, input protection, independent reveals, both rosters, display loss, shortage, undo and confirmed exits.
 - **Test** `test_live.py` drives both real widgets through an entire game with fake audio. Check all eight hint combinations, reset, accessibility text, double clicks, held keys, cross-round undo, final undo, close/reopen, disconnect, recovery, end and cancel.
 - **Accept** when a single-monitor rehearsal runs from home to results and back, all state changes agree across views and no answer leaks. Physical projection is verified in T10.
+
+**Verification, 2026-12-23** — The pinned Python 3.13 Ubuntu suite passed with 94 tests; `pip check` and `git diff --check` passed. Nine live Qt tests cover all hint combinations, hidden accessibility text, duplicate/held input, keyboard controls, both rosters, cross-round and final undo, display loss/reopen, shortage refill, save/reopen, all result outcomes, end/cancel, and Home return. [Windows run 51333746856](https://github.com/AbdullohML/Spelling-Bee/actions/runs/51333746856) passed on `33372bc`, including the full suite and frozen audio probe. Physical projector placement and mirrored-display checks remain for T10.
 
 ### T09 · Windows bundle and installer
 
